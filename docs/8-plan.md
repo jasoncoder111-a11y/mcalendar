@@ -1,7 +1,7 @@
 # TCalendar 작업 실행 계획 (WBS) (초안)
 
-> **버전 0.2** (최종 수정일: 2026-12-16, 승인 전). 변경 이력은 11절에 기록한다.
-> **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.5, [PRD](./2-prd.md) v0.12, [사용자 시나리오](./3-user-scenario.md) v0.9, [와이어프레임](./4-wireframes.md) v0.7, [구조 설계 원칙](./5-project-principle.md) v0.10, [기술 아키텍처](./6-arch-diagram.md) v0.2, [ERD](./7-erd.md) v0.2, [DB 스키마](./7-schema.sql) v0.2. 내용이 다르면 도메인 정의서, PRD, 시나리오, 와이어프레임, 구조 원칙, 아키텍처, ERD 순으로 따른다.
+> **버전 0.3** (최종 수정일: 2026-12-16, 승인 전). 변경 이력은 11절에 기록한다.
+> **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.5, [PRD](./2-prd.md) v0.13, [사용자 시나리오](./3-user-scenario.md) v0.10, [와이어프레임](./4-wireframes.md) v0.8, [구조 설계 원칙](./5-project-principle.md) v0.11, [기술 아키텍처](./6-arch-diagram.md) v0.3, [ERD](./7-erd.md) v0.3, [DB 스키마](./7-schema.sql) v0.2. 내용이 다르면 도메인 정의서, PRD, 시나리오, 와이어프레임, 구조 원칙, 아키텍처, ERD 순으로 따른다.
 > 규칙은 번호(FR, NFR, BR, ST, SH, VR, Q, SC, WF, PR, P, D, A, G)로만 참조하고 내용을 옮기지 않는다. "FR-04의 3번"은 PRD 인수 기준, `FR-04-3`은 그 인수 기준을 확인하는 테스트 이름이다(PR-24).
 > **(제안)** 은 기준 문서에 없어 이 문서가 제안하는 내용이며 확정이 아니다. 예상 소요, 스크립트 파일 이름, 테스트 방식은 모두 (제안)이다. **U-xx** 는 10절의 구현 전 결정 필요 공백이다. P-01(성공 지표 기한)과 P-03(배포 범위)은 미결정이므로 이 문서에서 정하지 않는다.
 
@@ -94,9 +94,10 @@ DB Task는 `docs/7-schema.sql`을 마이그레이션으로 옮겨 적용하고, 
   - 루트 `.gitignore`(`.env`, 의존 패키지, 빌드 결과)와 `backend/.env.example`을 만든다. DB 접속 정보 키(`DATABASE_URL`, `TEST_DATABASE_URL`은 (제안))만 적고 비밀번호는 넣지 않는다
   - `backend/migrations/` 디렉토리를 만든다
 - 완료 조건:
-  - [ ] `SELECT version()`이 PostgreSQL 17.x이고 `SELECT gen_random_uuid()`가 확장 설치 없이 성공한다
-  - [ ] `git status`에 `.env`가 나타나지 않고 `backend/.env.example`에 비밀 값이 없다(PR-29)
-  - [ ] test DB 이름이 `_test`로 끝나고 개발 DB와 다르다(DB-03의 보호 조건에 쓴다)
+  - [x] `SELECT version()`이 PostgreSQL 17.x이고 `SELECT gen_random_uuid()`가 확장 설치 없이 성공한다
+  - [x] `git status`에 `.env`가 나타나지 않고 `backend/.env.example`에 비밀 값이 없다(PR-29)
+  - [x] test DB 이름이 `_test`로 끝나고 개발 DB와 다르다(DB-03의 보호 조건에 쓴다)
+- 수행 결과(2026-12-16): 개발 DB `tcalendar_dev`, 테스트 DB `tcalendar_test`를 만들었고 PostgreSQL 17.12에서 확인했다. 접속 정보는 환경 변수 `DATABASE_URL`, `TEST_DATABASE_URL`로 주며 `backend/.env.example`에는 자리 표시자만 있다
 
 #### DB-02 마이그레이션 구성과 초기 스키마 적용 (예상 1.5시간)
 - 근거: PR-34, PR-19, 7-schema.sql, 7-erd.md 3~4절
@@ -106,10 +107,11 @@ DB Task는 `docs/7-schema.sql`을 마이그레이션으로 옮겨 적용하고, 
   - 파일 이름순으로 적용하는 작은 스크립트 `backend/scripts/migrate.sh`를 만든다. 도구는 정해지지 않아 (제안)으로 psql(`-v ON_ERROR_STOP=1`)과 적용 이력 테이블 `schema_migrations`(제안)을 쓴다(U-07). 적용한 파일은 건너뛴다
   - 개발 DB에 적용한다
 - 완료 조건:
-  - [ ] 빈 DB에서 init 마이그레이션이 오류 없이 종료 코드 0으로 끝난다(7-schema.sql 실행 성공)
-  - [ ] `\dt`에 `users`, `categories`, `schedules`, `occurrence_completions`, `share_requests`, `shares`, `shared_categories`, `sessions`, `refresh_tokens` 9개가 있다
-  - [ ] `migrate.sh`를 두 번 실행하면 두 번째는 변경 없이 종료 코드 0이다
-  - [ ] `diff backend/migrations/202612160900_init.sql docs/7-schema.sql` 결과가 없다
+  - [x] 빈 DB에서 init 마이그레이션이 오류 없이 종료 코드 0으로 끝난다(7-schema.sql 실행 성공)
+  - [x] `\dt`에 `users`, `categories`, `schedules`, `occurrence_completions`, `share_requests`, `shares`, `shared_categories`, `sessions`, `refresh_tokens` 9개가 있다
+  - [x] `migrate.sh`를 두 번 실행하면 두 번째는 변경 없이 종료 코드 0이다
+  - [x] `diff backend/migrations/202612160900_init.sql docs/7-schema.sql` 결과가 없다
+- 수행 결과(2026-12-16): `backend/migrations/202612160900_init.sql`, `backend/scripts/migrate.sh`(psql, `schema_migrations` 이력 테이블)를 만들어 개발 DB에 적용했다. `\dt`에는 9개 테이블과 이력 테이블 `schema_migrations`가 있다
 
 #### DB-03 테스트 DB 초기화 스크립트 (예상 1시간)
 - 근거: PR-34, PR-23, PR-28
@@ -118,9 +120,10 @@ DB Task는 `docs/7-schema.sql`을 마이그레이션으로 옮겨 적용하고, 
   - `backend/scripts/reset-test-db.sh`를 만든다. 접속 대상 DB 이름이 `_test`로 끝나지 않으면 거부하고, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` 뒤 모든 마이그레이션을 적용한다
   - 테스트 시작 시 이 스크립트를 부르는 일은 BE-04에서 한다
 - 완료 조건:
-  - [ ] 데이터가 들어 있는 test DB에서 실행하면 데이터가 모두 지워지고 9개 테이블이 다시 만들어진다
-  - [ ] 개발 DB 접속 정보를 주고 실행하면 아무것도 지우지 않고 오류로 종료한다
-  - [ ] 연속 두 번 실행해도 `\dt`, `\di` 출력이 같다
+  - [x] 데이터가 들어 있는 test DB에서 실행하면 데이터가 모두 지워지고 9개 테이블이 다시 만들어진다
+  - [x] 개발 DB 접속 정보를 주고 실행하면 아무것도 지우지 않고 오류로 종료한다
+  - [x] 연속 두 번 실행해도 `\dt`, `\di` 출력이 같다
+- 수행 결과(2026-12-16): `backend/scripts/reset-test-db.sh`를 만들었다. 접속 대상 DB 이름이 `_test`로 끝나지 않으면 거부한다
 
 #### DB-04 인증 계열 제약 검증 (예상 1시간)
 - 근거: FR-01의 2번, 5번, 8번, 9번, Q-10, NFR-06, PR-36, 7-erd.md 3.1, 3.8, 3.9, D-10
@@ -785,5 +788,6 @@ P-01(성공 지표 기한)과 P-03(배포 범위)은 이 계획의 Task에 영�
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 0.3 | 2026-12-16 | PRD v0.13 기준으로 참조 갱신(P-03에 배포 대상 Vercel, Docker 미사용 기록). 내용 변경 없음 |
 | 0.2 | 2026-12-16 | U-01~U-06 확정 반영(Q-15~Q-20): DB-07을 검증 Task로 변경, U 표에 확정 표시, 기준 문서 버전 갱신. 합계와 U-07~U-12는 그대로 |
 | 0.1 | 2026-12-16 | 최초 작성 (도메인 정의서 v0.4, PRD v0.11, 시나리오 v0.8, 와이어프레임 v0.6, 구조 원칙 v0.9, 아키텍처 v0.1, ERD v0.1 기준) |
