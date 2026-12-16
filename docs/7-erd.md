@@ -1,10 +1,10 @@
 # TCalendar ERD (초안)
 
-> **버전 0.1** (작성일: 2026-12-16, 승인 전). 변경 이력은 6.2절에 기록한다.
-> **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.4, [PRD](./2-prd.md) v0.11, [사용자 시나리오](./3-user-scenario.md) v0.8, [와이어프레임](./4-wireframes.md) v0.6, [구조 설계 원칙](./5-project-principle.md) v0.9. 내용이 다르면 이 순서대로 따른다.
+> **버전 0.2** (작성일: 2026-12-16, 승인 전). 변경 이력은 6.2절에 기록한다.
+> **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.5, [PRD](./2-prd.md) v0.12, [사용자 시나리오](./3-user-scenario.md) v0.9, [와이어프레임](./4-wireframes.md) v0.7, [구조 설계 원칙](./5-project-principle.md) v0.10. 내용이 다르면 이 순서대로 따른다.
 > PRD와 구조 원칙은 DB 스키마를 범위 밖으로 두었으나, 이 문서는 사용자가 별도로 요청한 DB 설계 문서이며 PR-19의 "별도 DB 설계 문서"에 해당한다. DDL(CREATE TABLE)이 아니라 논리·물리 ERD이며, 실제 DDL은 마이그레이션 파일로만 만든다(PR-34).
 > 확정된 기술은 PostgreSQL 17뿐이다(NFR-02). ORM, 마이그레이션 도구, 확장 기능은 쓰지 않는다.
-> 규칙은 번호(FR, BR, ST, SH, VR, Q, SC, WF, PR, NFR, P)로만 참조한다. "FR-03의 3번"은 PRD 인수 기준이다. Q-01~Q-14와 P-02는 확정, P-01과 P-03은 미결정이다.
+> 규칙은 번호(FR, BR, ST, SH, VR, Q, SC, WF, PR, NFR, P)로만 참조한다. "FR-03의 3번"은 PRD 인수 기준이다. Q-01~Q-20과 P-02는 확정, P-01과 P-03은 미결정이다.
 
 **표기 범례**
 
@@ -185,7 +185,7 @@ erDiagram
 | UNIQUE | `uq_users_email` | (`email`) | FR-01의 2번, Q-10 |
 
 - 도메인 3절의 "표시 이름 (가정)"은 FR, 시나리오(SC-01), 화면(WF-01)에 입력 항목이 없어 넣지 않았다(제안). 필요해지면 NULL 허용 컬럼으로 추가한다.
-- 이메일 대소문자 처리 규칙이 문서에 없다. (제안) 저장 전에 소문자로 정규화하고 조회도 같은 값으로 한다. 정규화하지 않으면 `uq_users_email`이 대소문자만 다른 중복을 막지 못한다.
+- 이메일은 앞뒤 공백을 제거하고 소문자로 바꿔 저장하고 조회한다(Q-18). 정규화하지 않으면 `uq_users_email`이 대소문자만 다른 중복을 막지 못한다.
 
 ### 3.2 categories
 
@@ -249,7 +249,7 @@ erDiagram
 | CHECK | `ck_schedules_end_not_before_start` | `end_date > start_date OR (end_date = start_date AND (start_time IS NULL OR end_time >= start_time))` | | BR-06, FR-04의 4번 |
 | CHECK | `ck_schedules_recurrence` | `recurrence IN ('none', 'yearly', 'monthly', 'weekly', 'daily')` | | BR-08, PR-17, PR-34 |
 | CHECK | `ck_schedules_recurrence_end_date` | `recurrence <> 'none' OR recurrence_end_date IS NULL` | | Q-04 |
-| CHECK (제안) | `ck_schedules_recurrence_end_after_start` | `recurrence_end_date IS NULL OR recurrence_end_date >= start_date` | | Q-04 (규칙 없음, 4절 D-12) |
+| CHECK | `ck_schedules_recurrence_end_after_start` | `recurrence_end_date IS NULL OR recurrence_end_date >= start_date` | | Q-17, 4절 D-12 |
 | CHECK | `ck_schedules_completed_non_recurring` | `recurrence = 'none' OR NOT is_completed` | | Q-02, 4절 D-2 |
 
 | 인덱스 | 컬럼 | 용도 |
@@ -306,7 +306,7 @@ erDiagram
 | `ix_share_requests_owner_id_status` (제안) | (`owner_id`, `status`) | 받은 대기 요청 목록(WF-07) |
 
 - 상태 전이(`pending`에서만 다른 상태로)는 `share.rules`가 판정하고, 저장소는 `UPDATE ... WHERE id = $1 AND status = 'pending'`으로 바꿔 동시 재처리(FR-14의 4번)를 0행 갱신으로 감지한다.
-- 자기 자신에게 보내는 요청의 거부(FR-13의 3번)는 (제안) 인수 기준이라 채택 전에는 넣지 않는다(PR-07). 채택하면 `ck_share_requests_not_self`(`requester_id <> owner_id`)를 마이그레이션으로 추가한다.
+- 자기 자신에게 보내는 요청의 거부(FR-13의 3번)는 Q-19로 확정되어 `ck_share_requests_not_self`(`requester_id <> owner_id`)를 최초 스키마에 포함한다.
 - 공유 중인 상대에게 새 요청 금지(Q-06)는 `shares`와 걸친 조건이라 제약으로 표현할 수 없다. 서비스가 판정하며, 동시 요청에 대비해 두 트랜잭션이 소유자 `users` 행을 `FOR UPDATE`로 잠그는 방식을 제안한다. 잠그지 않아도 `uq_shares_requester_id_owner_id`가 공유 중 공유가 둘 생기는 것은 막는다.
 - 거절·철회된 요청은 지우지 않고 남긴다. 요청자가 거절 사실을 확인해야 하고(FR-14의 3번), 철회한 요청을 "철회됨"으로 보여주는 안(WF-06, 제안)도 있기 때문이다. 부분 유일 인덱스가 `pending`만 대상이므로 재요청(Q-05, Q-13)은 막히지 않는다.
 
@@ -418,8 +418,8 @@ erDiagram
 | D-9 | 비밀번호는 느린 해시(제안: bcrypt 또는 argon2), 리프레시 토큰은 SHA-256 해시(제안)만 저장한다. 리프레시 토큰은 무작위 고엔트로피 값이라 빠른 해시로 충분하고, 해시 값으로 바로 조회해야 하므로 솔트를 쓰는 느린 해시는 맞지 않는다. 액세스 토큰은 저장하지 않는다 | NFR-04, NFR-06, PR-30, PR-36 | 토큰 원문 저장: DB 유출 시 바로 세션 탈취. 토큰도 bcrypt: 해시로 찾을 수 없어 세션 id를 토큰에 넣어야 함 |
 | D-10 | 회전과 재사용 탐지: 갱신은 `token_hash`로 행을 찾아, `replaced_at`이 NULL이고 만료 전이며 세션이 유효하면 `UPDATE ... SET replaced_at = now() WHERE id = $1 AND replaced_at IS NULL`로 교체하고 새 행을 넣는다. `replaced_at`이 이미 있으면 재사용으로 보고 `sessions.revoked_at`을 채운다. 로그아웃은 해당 세션의 `revoked_at`만 채운다 | FR-01의 5번, 8번, 9번, PR-36 | `sessions`에 현재·직전 토큰 해시 두 컬럼만 둠: 테이블은 하나 줄지만 두 번 이상 전의 토큰 재사용을 탐지하지 못함 |
 | D-11 | 동시성에서 지켜야 할 유일성은 부분 유일 인덱스로 보장한다: BR-02(`uq_categories_owner_id_name`), Q-05(`uq_share_requests_requester_id_owner_id`), Q-06(`uq_shares_requester_id_owner_id`). 위반 시 PostgreSQL 오류 23505를 409로 바꾼다(PR-32) | PR-09, PR-13, PR-34 | 서비스의 조회 후 삽입만 사용: 동시 요청 두 개가 모두 통과할 수 있음 |
-| D-12 | 반복 종료일이 시작일자보다 빠른 경우의 규칙이 문서에 없다. (제안) CHECK로 거부한다. 채택하지 않으면 해당 CHECK를 빼고 `recurrence.rules`에서 처리한다 | Q-04 | 허용하고 회차 0개로 처리: 첫 회차도 보이지 않는 일정이 생김 |
-| D-13 | 반복 일정의 시작일자가 바뀌는 변경(드래그, 수정, Q-03)에서 기존 회차 완료 기록을 어떻게 할지 문서에 없다. (제안) 드래그처럼 모든 회차가 같은 간격으로 이동하면 `occurrence_start_date`도 같은 일수만큼 옮기고, 주기·시작일자를 수정하면 기록을 지운다. 둘 다 일정 변경과 한 트랜잭션이다(PR-13) | Q-02, Q-03, FR-18의 3번 | 그대로 둠: 더 이상 회차가 아닌 날짜의 기록이 남아 상태 판정(Q-02)이 틀어짐 |
+| D-12 | 반복 종료일이 시작일자보다 빠르면 CHECK로 거부한다(Q-17 확정). 종료일 당일에 시작하는 회차는 포함하며 이 판정은 `recurrence.rules`가 한다 | Q-04, Q-17 | 허용하고 회차 0개로 처리: 첫 회차도 보이지 않는 일정이 생김 |
+| D-13 | 반복 일정의 시작일자가 바뀌는 변경(드래그, 수정, Q-03)에서 기존 회차 완료 기록은 Q-16으로 확정했다. 드래그처럼 모든 회차가 같은 간격으로 이동하면 `occurrence_start_date`도 같은 일수만큼 옮기고, 주기·시작일자를 수정하면 기록을 지운다. 둘 다 일정 변경과 한 트랜잭션이다(PR-13) | Q-02, Q-03, Q-16, FR-18의 3번 | 그대로 둠: 더 이상 회차가 아닌 날짜의 기록이 남아 상태 판정(Q-02)이 틀어짐 |
 
 ## 5. 쿼리 관점 점검
 
@@ -465,4 +465,5 @@ erDiagram
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 0.2 | 2026-12-16 | U-01~U-06 확정 반영(Q-15~Q-20): 이메일 정규화, 자기 요청 거부 CHECK 포함, 반복 종료일 CHECK와 회차 완료 기록 처리의 (제안) 표기 제거 |
 | 0.1 | 2026-12-16 | 최초 초안 작성 (도메인 정의서 v0.4, PRD v0.11, 사용자 시나리오 v0.8, 와이어프레임 v0.6, 구조 설계 원칙 v0.9 기준) |

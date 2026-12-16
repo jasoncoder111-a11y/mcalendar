@@ -1,5 +1,6 @@
 -- TCalendar 데이터베이스 스키마 (PostgreSQL 17)
--- 버전 0.1 (2026-12-16, 승인 전). 기준: docs/7-erd.md v0.1
+-- 버전 0.2 (2026-12-16, 승인 전). 기준: docs/7-erd.md v0.2
+-- 변경 이력: 0.2 자기 요청 거부 CHECK 추가(Q-19), 이메일 정규화 확정(Q-18), 반복 종료일 CHECK 확정(Q-17) / 0.1 최초 작성
 -- (제안)으로 표시된 항목은 ERD의 제안이며 확정이 아니다.
 -- 실행: psql -v ON_ERROR_STOP=1 -f 7-schema.sql <데이터베이스>
 -- 빈 데이터베이스에 한 번 실행하는 초기 스키마다. 이후 변경은 마이그레이션(PR-34)으로 한다.
@@ -9,7 +10,7 @@ BEGIN;
 -- 1. users ---------------------------------------------------------------
 CREATE TABLE users (
     id            bigint GENERATED ALWAYS AS IDENTITY,
-    email         text        NOT NULL,   -- 저장 전 소문자 정규화는 서비스가 한다(제안)
+    email         text        NOT NULL,   -- 공백 제거와 소문자 정규화는 서비스가 한다(Q-18)
     password_hash text        NOT NULL,   -- 느린 단방향 해시. 원문 저장 금지(NFR-04)
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now(),
@@ -93,7 +94,7 @@ CREATE TABLE schedules (
     CONSTRAINT ck_schedules_recurrence_end_date CHECK (
         recurrence <> 'none' OR recurrence_end_date IS NULL
     ),
-    CONSTRAINT ck_schedules_recurrence_end_after_start CHECK (  -- (제안, D-12)
+    CONSTRAINT ck_schedules_recurrence_end_after_start CHECK (  -- Q-17, D-12
         recurrence_end_date IS NULL OR recurrence_end_date >= start_date
     ),
     CONSTRAINT ck_schedules_completed_non_recurring CHECK (
@@ -135,8 +136,8 @@ CREATE TABLE share_requests (
     CONSTRAINT ck_share_requests_reason_length CHECK (char_length(reason) BETWEEN 1 AND 200),
     CONSTRAINT ck_share_requests_status CHECK (
         status IN ('pending', 'approved', 'rejected', 'withdrawn')
-    )
-    -- 자기 자신에게 요청 거부(FR-13의 3번)는 채택 후 ck_share_requests_not_self를 추가한다
+    ),
+    CONSTRAINT ck_share_requests_not_self CHECK (requester_id <> owner_id)  -- 자기 요청 거부(Q-19)
 );
 
 -- 같은 상대에게 대기 요청은 하나(Q-05)

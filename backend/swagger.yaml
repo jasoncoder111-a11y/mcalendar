@@ -1,17 +1,18 @@
 # TCalendar API 명세 (OpenAPI 3.0.3)
-# 버전: 0.1.0 (info.version과 같은 값. 명세를 바꾸면 둘을 함께 올린다)
+# 버전: 0.1.1 (info.version과 같은 값. 명세를 바꾸면 둘을 함께 올린다)
 # 최종 수정일: 2026-12-16 (초안, 승인 전)
 # 기준 문서: docs/ 도메인 정의서 v0.4, PRD v0.11, 사용자 시나리오 v0.8, 와이어프레임 v0.6,
 #            구조 설계 원칙 v0.9, 아키텍처 다이어그램 v0.1, ERD v0.1, 실행 계획 v0.1
 #
 # 변경 이력
 # | 버전  | 날짜       | 변경 내용 |
+# | 0.1.1 | 2026-12-16 | U-01~U-06 확정 반영(Q-15~Q-20): 로그아웃을 인증 제외로 변경(401·403 응답 제거), 자기 요청 거부와 공유 일정 읽기 전용의 (제안) 표기 제거 |
 # | 0.1.0 | 2026-12-16 | 최초 작성. FR-01~FR-19 전체를 호출하는 operation 30개. (제안) 표시 항목은 확정이 아님 |
 #
 openapi: 3.0.3
 info:
   title: TCalendar API
-  version: 0.1.0
+  version: 0.1.1
   description: |
     TCalendar 백엔드 API 명세 (초안, 2026-12-16). 기준 문서: docs/1~8. 내용이 다르면 docs의 우선순위(CLAUDE.md)를 따른다.
     각 operation의 `x-source`는 근거 규칙 번호다. **(제안)** 은 문서에 없어 이 명세가 제안하는 내용이며 확정이 아니다.
@@ -53,7 +54,7 @@ info:
     | SCHEDULE_NOT_OCCURRENCE | 400 | 해당 날짜가 실제 회차가 아님 |
     | SHARE_REQUEST_REASON_INVALID | 400 | 이유가 비어 있거나 200자 초과(FR-13의 2번) |
     | SHARE_REQUEST_OWNER_NOT_FOUND | 404 | 없는 이메일(FR-13의 3번) |
-    | SHARE_REQUEST_SELF | 400 | 자신에게 요청(FR-13의 3번, PRD 제안, U-05) |
+    | SHARE_REQUEST_SELF | 400 | 자신에게 요청(FR-13의 3번, Q-19) |
     | SHARE_REQUEST_ALREADY_PENDING | 409 | 같은 상대에게 대기 중인 요청(FR-13의 4번, Q-05) |
     | SHARE_ALREADY_ACTIVE | 409 | 이미 그 상대의 일정을 공유받는 중(FR-13의 4번, Q-06) |
     | SHARE_REQUEST_NOT_FOUND / SHARE_REQUEST_FORBIDDEN | 404 / 403 | 당사자가 아님(FR-14의 4번, FR-13의 6번) |
@@ -88,7 +89,7 @@ paths:
       summary: 회원가입
       description: >-
         이메일과 비밀번호로 가입한다. 가입과 '기본' 카테고리 생성은 한 트랜잭션이다(BR-03, PR-13).
-        이메일은 (제안) 앞뒤 공백 제거 후 소문자로 정규화해 저장한다(U-04).
+        이메일은 앞뒤 공백 제거 후 소문자로 정규화해 저장한다(Q-18).
         이미 가입된 이메일은 (제안) 상태 코드 409로 거부한다(U-08). 인증 제외(PR-10).
       x-source: [FR-01, BR-01, BR-03, Q-10, NFR-04, PR-30, SC-01]
       security: []
@@ -148,10 +149,10 @@ paths:
       description: >-
         리프레시 토큰을 요청 본문으로 받아 새 액세스 토큰과 새 리프레시 토큰을 준다. 받은 토큰은 교체된다(회전).
         이미 교체된 토큰이 오면 거부하고 그 세션을 폐기한다(FR-01의 9번).
-        (제안) 만료된 액세스 토큰 상태에서 호출되므로 인증 미들웨어를 적용하지 않는다. PR-10의 예외 목록에 없으며 미결이다(U-01, A-01).
+        만료된 액세스 토큰 상태에서 호출되므로 인증 미들웨어를 적용하지 않는다(Q-15, PR-10).
         실패는 (제안) 상태 코드 401 `AUTH_REFRESH_TOKEN_INVALID`이며 클라이언트는 WF-01로 이동한다(FR-01의 7번).
         허용되지 않은 `Origin`의 갱신 요청은 403이다(SC-17의 11번).
-      x-source: [FR-01, NFR-06, NFR-07, PR-36, PR-37, SC-02, SC-17, U-01]
+      x-source: [FR-01, NFR-06, NFR-07, PR-36, PR-37, SC-02, SC-17, Q-15]
       security: []
       requestBody:
         required: true
@@ -181,9 +182,10 @@ paths:
       description: >-
         본문의 리프레시 토큰이 가리키는 세션만 폐기한다. 다른 기기의 세션은 유지된다(FR-01의 8번).
         폐기 후 같은 세션의 액세스 토큰은 만료 전이어도 401이다(FR-01의 5번).
-        이 명세는 인증을 적용했으나 로그아웃의 인증 적용 여부는 미결이다(U-01).
-        (제안) 이미 폐기된 세션이어도 204로 응답한다(멱등).
-      x-source: [FR-01, NFR-06, PR-36, SC-02, U-01]
+        만료된 액세스 토큰으로도 요청할 수 있도록 액세스 토큰 인증에서 제외하고 본문의 리프레시 토큰으로 식별한다(Q-15, FR-01의 11번).
+        이미 폐기된 세션이어도 204로 응답한다(Q-15).
+      x-source: [FR-01, NFR-06, PR-36, SC-02, Q-15]
+      security: []
       requestBody:
         required: true
         content:
@@ -193,7 +195,6 @@ paths:
       responses:
         '204': { description: 로그아웃 완료. 클라이언트는 보관한 토큰을 삭제한다. }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /categories:
@@ -430,8 +431,8 @@ paths:
       summary: 일정 단건 조회
       description: >-
         조회 범위 밖(공유되지 않은 다른 사용자의 일정)은 404다(FR-05의 4번, SC-17의 3번).
-        공유된 일정의 읽기 전용 열람(FR-15의 5번)은 PRD의 (제안)이며 채택 여부는 미결이다(U-06). 채택하지 않으면 자신의 일정만 200이다.
-      x-source: [FR-05, FR-15, BR-12, PR-11, U-06]
+        공유된 일정은 읽기 전용으로 열람할 수 있다(FR-15의 5번, Q-20). 공유 범위 밖의 일정은 404다.
+      x-source: [FR-05, FR-15, BR-12, PR-11, Q-20]
       responses:
         '200':
           description: 일정
@@ -824,11 +825,11 @@ paths:
       description: >-
         상대의 이메일을 정확히 입력해 요청한다. 사용자 목록과 부분 검색은 없다(Q-10). 이유는 1~200자(FR-13의 2번, BR-10).
         없는 이메일은 (제안) 상태 코드 404 `SHARE_REQUEST_OWNER_NOT_FOUND`(FR-13의 3번).
-        자신에게 보내는 요청의 거부는 PRD (제안)이며 채택 시 (제안) 상태 코드 400 `SHARE_REQUEST_SELF`(U-05).
+        자신에게 보내는 요청은 400 `SHARE_REQUEST_SELF`로 거부한다(FR-13의 3번, Q-19. 상태 코드는 (제안)).
         같은 상대에게 대기 중인 요청이 있으면 409 `SHARE_REQUEST_ALREADY_PENDING`(Q-05, PR-32).
         이미 그 상대의 일정을 공유받는 중이면 (제안) 상태 코드 409 `SHARE_ALREADY_ACTIVE`(Q-06).
         거절, 철회, 종료 뒤에는 다시 요청할 수 있다(FR-13의 5~6번, SH-02).
-      x-source: [FR-13, BR-10, SH-02, SH-03, Q-05, Q-06, Q-10, Q-13, U-05, U-08]
+      x-source: [FR-13, BR-10, SH-02, SH-03, Q-05, Q-06, Q-10, Q-13, Q-19, U-08]
       requestBody:
         required: true
         content:
@@ -1233,7 +1234,7 @@ components:
         email:
           type: string
           format: email
-          description: 로그인 식별자(Q-10). (제안) 소문자 정규화(U-04)
+          description: 로그인 식별자(Q-10). 소문자 정규화(Q-18)
         password:
           type: string
           format: password
