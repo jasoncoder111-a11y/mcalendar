@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { createApp } from '../../src/app.js';
 import { createErrorHandler } from '../../src/middleware/error-handler.js';
+import { startTestApp } from '../helpers/test-app.js';
 import { badRequest } from '../../src/common/errors.js';
 
 const lines = [];
@@ -46,4 +47,13 @@ test('헬스 체크는 토큰 없이 200이고 DB 상태를 포함, 404는 warn 
   const warn = lines.find((l) => l.status === 404);
   assert.ok(warn.requestId && warn.method && warn.path && 'durationMs' in warn && 'userId' in warn);
   assert.ok(!JSON.stringify(lines).includes('secret-body'));
+});
+
+test('보안 점검 #14 지원하지 않는 charset의 본문은 500이 아니라 400이다', async () => {
+  const app = await startTestApp();
+  try {
+    const r = await fetch(`${app.url}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-7' }, body: '{}' });
+    assert.equal(r.status, 400);
+    assert.equal((await r.json()).error.code, 'REQUEST_VALIDATION_FAILED');
+  } finally { await app.close(); }
 });

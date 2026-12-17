@@ -115,7 +115,7 @@ export function createScheduleService({ pool, clock, logger }) {
     const categoryId = await resolveCategoryId(userId, input.categoryId);
     const resetCompletions = input.startDate !== row.startDate || input.recurrence !== row.recurrence;
     await withTransaction(pool, async (tx) => {
-      await repo.updateSchedule(tx, scheduleId, { ...input, categoryId });
+      await repo.updateSchedule(tx, scheduleId, { ...input, categoryId }, userId);
       if (resetCompletions) await repo.deleteCompletions(tx, scheduleId);
     });
     logger.info('schedule.updated', { userId, scheduleId, recurrence: input.recurrence, completionsReset: resetCompletions });
@@ -125,7 +125,7 @@ export function createScheduleService({ pool, clock, logger }) {
   async function remove(userId, scheduleId, { confirmRecurrence }) {
     const row = await findModifiable(userId, scheduleId, '삭제'); // 공유받은 일정 (FR-05의 3번)
     if (isRecurring(row) && !confirmRecurrence) throw confirmRequired();
-    await repo.deleteSchedule(pool, scheduleId);
+    await repo.deleteSchedule(pool, scheduleId, userId);
     logger.info('schedule.deleted', { userId, scheduleId, recurrence: row.recurrence });
   }
 
@@ -133,7 +133,7 @@ export function createScheduleService({ pool, clock, logger }) {
   async function setCompletion(userId, scheduleId, isCompleted) {
     const row = await findModifiable(userId, scheduleId, '완료 처리');
     if (isRecurring(row)) throw badRequest('SCHEDULE_RECURRING', '반복 일정은 회차별로 완료합니다');
-    await repo.setCompleted(pool, scheduleId, isCompleted);
+    await repo.setCompleted(pool, scheduleId, isCompleted, userId);
     logger.info(isCompleted ? 'schedule.completed' : 'schedule.uncompleted', { userId, scheduleId });
     return get(userId, scheduleId);
   }
@@ -222,7 +222,7 @@ export function createScheduleService({ pool, clock, logger }) {
     if (isRecurring(row) && !confirmRecurrence) throw confirmRequired(); // Q-03
     let completionsMoved = 0;
     await withTransaction(pool, async (tx) => {
-      await repo.updateScheduleDates(tx, scheduleId, next);
+      await repo.updateScheduleDates(tx, scheduleId, next, userId);
       if (isRecurring(row) && moved.dayDelta !== 0) {
         const dates = shiftCompletionDates(next, await repo.listCompletedDates(tx, scheduleId), moved.dayDelta);
         await repo.replaceCompletions(tx, scheduleId, dates);

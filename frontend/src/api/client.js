@@ -59,7 +59,15 @@ async function send(method, path, { body, token, query } = {}) {
   return { status: res.status, data };
 }
 
-async function refreshTokens() {
+// 여러 탭이 같은 리프레시 토큰으로 동시에 갱신하면 늦은 쪽이 '재사용'으로 판정돼 세션이 폐기된다(보안 점검 #5).
+// Web Locks로 탭 사이의 갱신을 한 번에 하나씩 하고, 잠금을 얻은 뒤에 저장소의 최신 토큰을 읽는다
+const REFRESH_LOCK = 'tcalendar.refresh';
+function refreshTokens() {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  return locks?.request ? locks.request(REFRESH_LOCK, () => refreshTokensNow()) : refreshTokensNow();
+}
+
+async function refreshTokensNow() {
   const refreshToken = getRefreshToken();
   if (!refreshToken) throw new ApiError(401, 'AUTH_REFRESH_TOKEN_INVALID', '다시 로그인해 주세요');
   const { data } = await send('POST', '/auth/refresh', { body: { refreshToken } });

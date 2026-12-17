@@ -124,3 +124,24 @@ describe('FR-01-10 세션 복원과 로그아웃', () => {
     expect(getRefreshToken()).toBeNull();
   });
 });
+
+describe('보안 점검 #5 탭 사이 갱신', () => {
+  it('갱신은 Web Locks 잠금 안에서 하고, 잠금을 얻은 뒤의 최신 리프레시 토큰을 보낸다', async () => {
+    setSession({ accessToken: 'OLD', refreshToken: 'R1' });
+    let lockName = null;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request: async (name, fn) => {
+      lockName = name;
+      store.set('tcalendar.refreshToken', 'R-FROM-OTHER-TAB'); // 다른 탭이 먼저 갱신해 저장한 값
+      return fn();
+    } } } });
+    fetchMock.mockImplementation(async (url, init) => {
+      if (new URL(url).pathname.endsWith('/auth/refresh')) return json(200, { accessToken: 'NEW', refreshToken: 'R3', user: { id: 1 } });
+      return init.headers.Authorization === 'Bearer NEW' ? json(200, {}) : json(401, { error: { code: 'AUTH_UNAUTHENTICATED', message: 'x' } });
+    });
+    await request('GET', '/a');
+    const refreshCall = calls().find((c) => c.path.endsWith('/auth/refresh'));
+    expect(lockName).toBe('tcalendar.refresh');
+    expect(JSON.parse(refreshCall.init.body).refreshToken).toBe('R-FROM-OTHER-TAB');
+    delete globalThis.navigator;
+  });
+});

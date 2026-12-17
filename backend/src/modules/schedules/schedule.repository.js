@@ -31,18 +31,18 @@ export async function listCompletedDates(db, scheduleId) {
 }
 
 // 회차 완료 기록은 ON DELETE CASCADE로 함께 지워진다 (D-8)
-export async function deleteSchedule(db, scheduleId) {
-  const { rowCount } = await db.query('DELETE FROM schedules WHERE id = $1', [scheduleId]);
+export async function deleteSchedule(db, scheduleId, ownerId) { // 소유자 조건을 SQL에도 건다(심층 방어, 보안 점검 #12)
+  const { rowCount } = await db.query('DELETE FROM schedules WHERE id = $1 AND owner_id = $2', [scheduleId, ownerId]);
   return rowCount > 0;
 }
 
 // 완료 여부(is_completed)는 이 경로로 바꾸지 않는다 (BE-14)
-export async function updateSchedule(db, scheduleId, s) {
+export async function updateSchedule(db, scheduleId, s, ownerId) {
   await db.query(
     `UPDATE schedules SET category_id = $2, title = $3, start_date = $4, end_date = $5, start_time = $6,
             end_time = $7, recurrence = $8, recurrence_end_date = $9, updated_at = now()
-      WHERE id = $1`,
-    [scheduleId, s.categoryId, s.title, s.startDate, s.endDate, s.startTime, s.endTime, s.recurrence, s.recurrenceEndDate],
+      WHERE id = $1 AND owner_id = $10`,
+    [scheduleId, s.categoryId, s.title, s.startDate, s.endDate, s.startTime, s.endTime, s.recurrence, s.recurrenceEndDate, ownerId],
   );
 }
 
@@ -53,8 +53,8 @@ export async function deleteCompletions(db, scheduleId) {
 }
 
 // BE-14: 비반복 일정의 완료 여부 (ST-01, ST-03)
-export async function setCompleted(db, scheduleId, isCompleted) {
-  await db.query('UPDATE schedules SET is_completed = $2, updated_at = now() WHERE id = $1', [scheduleId, isCompleted]);
+export async function setCompleted(db, scheduleId, isCompleted, ownerId) {
+  await db.query('UPDATE schedules SET is_completed = $2, updated_at = now() WHERE id = $1 AND owner_id = $3', [scheduleId, isCompleted, ownerId]);
 }
 
 // BE-14: 회차 완료 기록 (Q-02). 이미 있으면 그대로 둔다(멱등)
@@ -98,12 +98,12 @@ export async function listSchedulesInCategories(db, categoryIds, period = null) 
 }
 
 // BE-19: 드래그 이동. 일자·시간과 반복 종료일만 바꾼다 (BR-07, Q-03)
-export async function updateScheduleDates(db, scheduleId, s) {
+export async function updateScheduleDates(db, scheduleId, s, ownerId) {
   await db.query(
     `UPDATE schedules SET start_date = $2, end_date = $3, start_time = $4, end_time = $5,
             recurrence_end_date = $6, updated_at = now()
-      WHERE id = $1`,
-    [scheduleId, s.startDate, s.endDate, s.startTime, s.endTime, s.recurrenceEndDate],
+      WHERE id = $1 AND owner_id = $7`,
+    [scheduleId, s.startDate, s.endDate, s.startTime, s.endTime, s.recurrenceEndDate, ownerId],
   );
 }
 
