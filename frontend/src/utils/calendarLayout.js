@@ -235,3 +235,12 @@ export function applyOptimisticMove(items, pending) {
     return next;
   });
 }
+
+// 미니 달력(스타일 가이드 5.4): 그 달 격자를 7일씩 묶은 주 목록. 각 칸은 { date, inMonth }
+export function miniCalendarWeeks(year, month) {
+  const { from, to } = monthGridRange(year, month);
+  const days = eachDay(from, to).map((date) => ({ date, inMonth: parseDate(date).month === month }));
+  const weeks = [];
+  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  return weeks;
+}

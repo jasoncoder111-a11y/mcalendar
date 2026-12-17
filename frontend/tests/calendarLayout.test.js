@@ -237,3 +237,17 @@ describe('이동 요청과 낙관적 표시', () => {
     expect(applyOptimisticMove(items, null)).toBe(items);
   });
 });
+
+import { miniCalendarWeeks } from '../src/utils/calendarLayout.js';
+import { describe as d2, it as i2, expect as e2 } from 'vitest';
+
+d2('miniCalendarWeeks (스타일 가이드 5.4)', () => {
+  i2('2026년 12월은 5주이고 일요일 시작, 이전·다음 달 날짜는 inMonth가 false다', () => {
+    const w = miniCalendarWeeks(2026, 12);
+    e2(w).toHaveLength(5);
+    e2(w[0][0]).toEqual({ date: '2026-11-29', inMonth: false });
+    e2(w[0][2]).toEqual({ date: '2026-12-01', inMonth: true });
+    e2(w[4][6]).toEqual({ date: '2027-01-02', inMonth: false });
+    e2(w.every((r) => r.length === 7)).toBe(true);
+  });
+});

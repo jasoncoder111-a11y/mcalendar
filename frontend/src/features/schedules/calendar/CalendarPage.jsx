@@ -14,6 +14,7 @@ import OwnerCategoryFilter, { FilterButton } from '../filter/OwnerCategoryFilter
 import useScheduleFilter from '../filter/useScheduleFilter.js';
 import { describeScheduleError } from '../form/scheduleForm.js';
 import RecurrenceConfirmDialog from '../form/RecurrenceConfirmDialog.jsx';
+import MiniCalendar from './MiniCalendar.jsx';
 import MonthView, { AgendaList } from './MonthView.jsx';
 import TimeGridView from './TimeGridView.jsx';
 import useCalendarDrag from './useCalendarDrag.js';
@@ -98,7 +99,10 @@ export default function CalendarPage() {
   return (
     <main className="cal">
       <div className="cal__layout">
-        <OwnerCategoryFilter filter={filter} />
+        <div className="cal__side">
+          {!mobile && <MiniCalendar date={date} today={today} onPick={(d) => go(view, d)} />}
+          <OwnerCategoryFilter filter={filter} />
+        </div>
         <section className="cal__main" aria-label="캘린더">
           <div className="cal__toolbar">
             <div className="cal__nav">

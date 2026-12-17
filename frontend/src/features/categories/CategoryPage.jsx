@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listCategories, createCategory, renameCategory, deleteCategory } from '../../api/categories.js';
 import { listShares } from '../../api/shares.js';
+import { listSchedules } from '../../api/schedules.js';
 import { logger } from '../../utils/logger.js';
 import CategoryDeleteDialog from './CategoryDeleteDialog.jsx';
 import { CATEGORY_NAME_MAX, categoryErrorText, validateCategoryName, sharedBlockKind, isDefaultShared } from './errorText.js';
@@ -88,7 +89,9 @@ export default function CategoryPage() {
       const shares = await listShares('owner');
       const inShare = shares.some((s) => (s.categories ?? []).some((c) => c.id === cat.id));
       if (!inShare && isDefaultShared(shares)) {
-        setDel({ cat, kind: 'warn', busy: false, error: '' });
+        // WF-10: 옮겨질 일정 개수. 개수 전용 API가 없어 이 카테고리의 일정 목록 길이를 쓴다. 실패해도 경고는 연다
+        const count = await listSchedules({ categoryIds: [cat.id] }).then((list) => list.length, () => null);
+        setDel({ cat, kind: 'warn', busy: false, error: '', count });
       } else {
         await runDelete(cat); // 공유 중인 카테고리면 서버가 409로 안내 B를 열게 한다
       }
@@ -109,7 +112,7 @@ export default function CategoryPage() {
     } catch (err) {
       const kind = sharedBlockKind(err);
       if (kind) { setDel({ cat, kind, busy: false, error: '' }); return; }
-      if (fromWarn) setDel({ cat, kind: 'warn', busy: false, error: categoryErrorText(err) });
+      if (fromWarn) setDel((d) => ({ cat, kind: 'warn', busy: false, error: categoryErrorText(err), count: d?.count }));
       else setPageError(categoryErrorText(err));
       if (err.code === 'CATEGORY_NOT_FOUND') load();
     }
@@ -180,7 +183,7 @@ export default function CategoryPage() {
         </ul>
       )}
 
-      <CategoryDeleteDialog kind={del?.kind} name={del?.cat.name} busy={del?.busy} error={del?.error}
+      <CategoryDeleteDialog kind={del?.kind} name={del?.cat.name} count={del?.count} busy={del?.busy} error={del?.error}
         onConfirm={confirmWarn} onCancel={() => setDel(null)} />
     </main>
   );

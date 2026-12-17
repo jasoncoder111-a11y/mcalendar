@@ -154,3 +154,8 @@
   .tg__scroll { height: calc(100vh - var(--topbar-height) - 260px); }
   .cal__toast { bottom: 72px; } /* 하단 탭 위 */
 }
+
+/* 사이드바: 미니 달력 + 사용자/카테고리 패널 (스타일 가이드 5.4, 5.5) */
+.cal__side { width: var(--sidebar-width); flex: none; border-right: 1px solid var(--color-border); }
+.cal__side .ocf--side { width: auto; border-right: 0; }
+@media (max-width: 767px) { .cal__side { width: auto; border-right: 0; } }
