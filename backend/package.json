@@ -12,7 +12,8 @@
     "test": "node --test --test-concurrency=1 tests/rules tests/api",
     "test:rules": "node --test tests/rules",
     "test:api": "node --test --test-concurrency=1 tests/api",
-    "test:e2e": "node scripts/e2e-scenarios.mjs"
+    "test:e2e": "node scripts/e2e-scenarios.mjs",
+    "test:db": "node scripts/db-constraints.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

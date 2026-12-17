@@ -1,6 +1,6 @@
 # TCalendar 작업 실행 계획 (WBS) (초안)
 
-> **버전 0.5** (최종 수정일: 2026-12-17, 승인 전). 변경 이력은 11절에 기록한다.
+> **버전 0.6** (최종 수정일: 2026-12-17, 승인 전). 변경 이력은 11절에 기록한다.
 > **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.5, [PRD](./2-prd.md) v0.13, [사용자 시나리오](./3-user-scenario.md) v0.10, [와이어프레임](./4-wireframes.md) v0.8, [구조 설계 원칙](./5-project-principle.md) v0.12, [기술 아키텍처](./6-arch-diagram.md) v0.4, [ERD](./7-erd.md) v0.3, [DB 스키마](./7-schema.sql) v0.2. 내용이 다르면 도메인 정의서, PRD, 시나리오, 와이어프레임, 구조 원칙, 아키텍처, ERD 순으로 따른다.
 > 규칙은 번호(FR, NFR, BR, ST, SH, VR, Q, SC, WF, PR, P, D, A, G)로만 참조하고 내용을 옮기지 않는다. "FR-04의 3번"은 PRD 인수 기준, `FR-04-3`은 그 인수 기준을 확인하는 테스트 이름이다(PR-24).
 > **(제안)** 은 기준 문서에 없어 이 문서가 제안하는 내용이며 확정이 아니다. 예상 소요, 스크립트 파일 이름, 테스트 방식은 모두 (제안)이다. **U-xx** 는 10절의 구현 전 결정 필요 공백이다. P-01(성공 지표 기한)과 P-03(배포 범위)은 미결정이므로 이 문서에서 정하지 않는다.
@@ -132,10 +132,11 @@ DB Task는 `docs/7-schema.sql`을 마이그레이션으로 옮겨 적용하고, 
   - `backend/tests/db/auth.constraints.sql`을 만든다. psql로 실행하며 트랜잭션 안에서 `DO` 블록이 기대한 오류를 잡고 마지막에 `ROLLBACK`한다((제안) 방식)
   - `users`, `sessions`, `refresh_tokens`의 유일성, 외래 키, 삭제 동작을 검증한다
 - 완료 조건:
-  - [ ] `DB FR-01-2` 같은 이메일 INSERT가 23505로 거부된다
-  - [ ] `DB U-04` `A@x.com`과 `a@x.com`이 DB에서는 둘 다 들어가는 사실을 확인하고 U-04 결정의 근거로 기록한다(서비스 정규화가 필요함)
-  - [ ] `DB FR-01-9` 세션당 `replaced_at IS NULL`인 토큰 둘은 거부되고, 하나를 교체 처리하면 새 토큰이 들어간다. `token_hash` 중복은 거부된다
-  - [ ] 세션을 지우면 그 세션의 `refresh_tokens`가 함께 지워진다. 카테고리가 있는 사용자 행 삭제는 거부된다(NO ACTION)
+  - [x] `DB FR-01-2` 같은 이메일 INSERT가 23505로 거부된다
+  - [x] `DB U-04` `A@x.com`과 `a@x.com`이 DB에서는 둘 다 들어가는 사실을 확인하고 U-04 결정의 근거로 기록한다(서비스 정규화가 필요함)
+  - [x] `DB FR-01-9` 세션당 `replaced_at IS NULL`인 토큰 둘은 거부되고, 하나를 교체 처리하면 새 토큰이 들어간다. `token_hash` 중복은 거부된다
+  - [x] 세션을 지우면 그 세션의 `refresh_tokens`가 함께 지워진다. 카테고리가 있는 사용자 행 삭제는 거부된다(NO ACTION)
+- 수행 결과(2026-12-17): `backend/tests/db/auth.constraints.sql` PASS 19, FAIL 0. 실행: `backend/`에서 `npm run test:db`(`scripts/db-constraints.mjs`가 TEST_DATABASE_URL의 `_test` 확인, `reset-test-db.sh`로 스키마 생성 뒤 psql 17 `-X -q -v ON_ERROR_STOP=1 -f`로 실행). 공용 헬퍼 `backend/tests/db/_helpers.sql`(`\ir`로 포함, `pg_temp.expect_error`가 SQLSTATE와 제약 이름을 함께 확인). U-04 근거: `uq_users_email`은 원문 비교라 `A@x.com`, `a@x.com`, ` a@x.com `(앞뒤 공백) 세 행이 모두 들어갔다(`lower(btrim(email))`이 같은 행 3개). 따라서 Q-18대로 서비스가 저장·조회 전에 공백 제거와 소문자 정규화를 해야 하며 DB는 이를 보장하지 않는다. 추가로 외래 키 2건과 사용자 삭제 시 세션·토큰 CASCADE도 확인했다
 
 #### DB-05 카테고리·일정 제약과 트리거 검증 (예상 2시간)
 - 근거: BR-02, BR-03, BR-05, BR-06, BR-08, Q-02, Q-04, Q-08, FR-02의 2번, FR-03의 3번, FR-04의 3~4번, D-2, D-5, D-8, D-12
@@ -144,12 +145,13 @@ DB Task는 `docs/7-schema.sql`을 마이그레이션으로 옮겨 적용하고, 
   - `backend/tests/db/schedule.constraints.sql`을 만든다. `categories`, 기본 카테고리 보호 트리거, `schedules` CHECK와 복합 외래 키, `occurrence_completions`를 검증한다
   - 길이 상한(카테고리 30자, 제목 100자)과 D-12 CHECK는 7-erd.md의 (제안)이므로 U-03, U-07 결정에 따라 유지하거나 뺀다
 - 완료 조건:
-  - [ ] `DB FR-02-2` 같은 소유자의 같은 이름은 23505로 거부되고 다른 소유자의 같은 이름은 허용된다
-  - [ ] `DB FR-03-3` '기본'의 삭제, 이름 변경, `is_default` 해제가 트리거 오류(SQLSTATE 23000)로 거부되고, 사용자당 두 번째 '기본'은 23505로 거부된다
-  - [ ] `DB FR-04-3` 시간 하나만 넣으면 거부된다. `DB FR-04-4` 종료일자가 빠르거나 같은 날 종료시간이 빠르면 거부되고 10:00~10:00은 허용된다
-  - [ ] `DB BR-08` 열거 밖 `recurrence`, `none`과 반복 종료일의 조합, 반복 종료일이 시작일자보다 빠른 값(D-12 (제안)), 반복 일정의 `is_completed=true`가 거부된다
-  - [ ] `DB D-5` 다른 사용자의 카테고리로 일정을 넣으면 복합 외래 키가 거부하고, 일정이 있는 카테고리의 DELETE도 거부된다
-  - [ ] `DB Q-02` `occurrence_completions`의 같은 (일정, 날짜) 중복이 거부되고 일정을 지우면 함께 지워진다(D-8)
+  - [x] `DB FR-02-2` 같은 소유자의 같은 이름은 23505로 거부되고 다른 소유자의 같은 이름은 허용된다
+  - [x] `DB FR-03-3` '기본'의 삭제, 이름 변경, `is_default` 해제가 트리거 오류(SQLSTATE 23000)로 거부되고, 사용자당 두 번째 '기본'은 23505로 거부된다
+  - [x] `DB FR-04-3` 시간 하나만 넣으면 거부된다. `DB FR-04-4` 종료일자가 빠르거나 같은 날 종료시간이 빠르면 거부되고 10:00~10:00은 허용된다
+  - [x] `DB BR-08` 열거 밖 `recurrence`, `none`과 반복 종료일의 조합, 반복 종료일이 시작일자보다 빠른 값(D-12 (제안)), 반복 일정의 `is_completed=true`가 거부된다
+  - [x] `DB D-5` 다른 사용자의 카테고리로 일정을 넣으면 복합 외래 키가 거부하고, 일정이 있는 카테고리의 DELETE도 거부된다
+  - [x] `DB Q-02` `occurrence_completions`의 같은 (일정, 날짜) 중복이 거부되고 일정을 지우면 함께 지워진다(D-8)
+- 수행 결과(2026-12-17): `backend/tests/db/schedule.constraints.sql` PASS 39, FAIL 0. 실행: `backend/`에서 `npm run test:db`(`scripts/db-constraints.mjs`가 TEST_DATABASE_URL의 `_test` 확인, `reset-test-db.sh`로 스키마 생성 뒤 psql 17 `-X -q -v ON_ERROR_STOP=1 -f`로 실행). 공용 헬퍼 `backend/tests/db/_helpers.sql`(`\ir`로 포함, `pg_temp.expect_error`가 SQLSTATE와 제약 이름을 함께 확인). 길이 상한(카테고리 1~30자, 제목 1~100자)과 D-12 CHECK는 현재 스키마(v0.2)에 있는 그대로 유지하고 경계값(30/31자, 100/101자, 반복 종료일 = 시작일자 허용)을 검증했다. 사용자당 두 번째 '기본'은 23505이며 실제로 걸리는 제약은 부분 유일 인덱스보다 먼저 검사되는 `uq_categories_owner_id_name`이다(`ck_categories_default_name` 때문에 '기본' 이름 중복과 항상 겹친다)
 
 #### DB-06 공유 계열 제약 검증 (예상 2시간)
 - 근거: Q-05, Q-06, Q-12, BR-10, SH-02, D-6, D-7, D-11, FR-13의 2번, 4~6번, FR-16의 3번
@@ -157,11 +159,12 @@ DB Task는 `docs/7-schema.sql`을 마이그레이션으로 옮겨 적용하고, 
 - 수행 작업:
   - `backend/tests/db/share.constraints.sql`을 만든다. `share_requests`, `shares`, `shared_categories`의 CHECK, 부분 유일 인덱스, 복합 외래 키를 검증한다
 - 완료 조건:
-  - [ ] `DB FR-13-2` 이유 0자와 201자는 거부되고 200자는 허용된다. 상태 열거 밖 값은 거부된다
-  - [ ] `DB FR-13-4` 같은 (요청자, 소유자)의 `pending` 둘은 23505로 거부되고, 상태가 바뀐 뒤 새 `pending`은 허용된다(FR-13의 5~6번)
-  - [ ] `DB Q-06` 같은 쌍의 `active` 공유 둘은 거부되고 `ended` 뒤 새 `active`는 허용된다(D-7). `ck_shares_ended_at` 위반과 요청과 당사자가 다른 공유는 거부된다
-  - [ ] `DB Q-12` 공유 카테고리 행이 남은 카테고리의 DELETE는 거부되고 그 행을 지운 뒤에는 허용된다(D-6). 다른 사용자의 카테고리, 같은 (공유, 카테고리) 중복은 거부된다
-  - [ ] 7-erd.md의 제안 인덱스 4개(`ix_share_requests_requester_id`, `ix_share_requests_owner_id_status`, `ix_shares_owner_id_status`, `ix_shared_categories_category_id`)가 `pg_indexes`에 있다
+  - [x] `DB FR-13-2` 이유 0자와 201자는 거부되고 200자는 허용된다. 상태 열거 밖 값은 거부된다
+  - [x] `DB FR-13-4` 같은 (요청자, 소유자)의 `pending` 둘은 23505로 거부되고, 상태가 바뀐 뒤 새 `pending`은 허용된다(FR-13의 5~6번)
+  - [x] `DB Q-06` 같은 쌍의 `active` 공유 둘은 거부되고 `ended` 뒤 새 `active`는 허용된다(D-7). `ck_shares_ended_at` 위반과 요청과 당사자가 다른 공유는 거부된다
+  - [x] `DB Q-12` 공유 카테고리 행이 남은 카테고리의 DELETE는 거부되고 그 행을 지운 뒤에는 허용된다(D-6). 다른 사용자의 카테고리, 같은 (공유, 카테고리) 중복은 거부된다
+  - [x] 7-erd.md의 제안 인덱스 4개(`ix_share_requests_requester_id`, `ix_share_requests_owner_id_status`, `ix_shares_owner_id_status`, `ix_shared_categories_category_id`)가 `pg_indexes`에 있다
+- 수행 결과(2026-12-17): `backend/tests/db/share.constraints.sql` PASS 37, FAIL 0(이 중 DB-06 35건, DB-07 2건). 실행: `backend/`에서 `npm run test:db`(`scripts/db-constraints.mjs`가 TEST_DATABASE_URL의 `_test` 확인, `reset-test-db.sh`로 스키마 생성 뒤 psql 17 `-X -q -v ON_ERROR_STOP=1 -f`로 실행). 공용 헬퍼 `backend/tests/db/_helpers.sql`(`\ir`로 포함, `pg_temp.expect_error`가 SQLSTATE와 제약 이름을 함께 확인). 거절(FR-13의 5번)과 철회(6번) 각각 뒤의 새 `pending`, 반대 방향 요청 허용, `uq_shares_share_request_id`, 요청자·소유자가 뒤바뀐 공유(D-11)도 확인했다
 
 #### DB-07 자기 요청 거부 CHECK 검증 (예상 0.5시간)
 - 근거: FR-13의 3번, Q-19, 7-erd.md 3.5, U-05
@@ -169,7 +172,8 @@ DB Task는 `docs/7-schema.sql`을 마이그레이션으로 옮겨 적용하고, 
 - 수행 작업:
   - FR-13의 3번(자기 요청 거부)은 Q-19로 확정되어 `ck_share_requests_not_self CHECK (requester_id <> owner_id)`가 최초 스키마(7-schema.sql v0.2)에 이미 들어 있다. 이 Task는 마이그레이션에 그 제약이 포함되었는지 확인하는 검증만 한다. 적용된 init 파일은 고치지 않는다
 - 완료 조건:
-  - [ ] `DB FR-13-3` 자기에게 보내는 INSERT가 23514로 거부된다
+  - [x] `DB FR-13-3` 자기에게 보내는 INSERT가 23514로 거부된다
+- 수행 결과(2026-12-17): `backend/tests/db/share.constraints.sql`의 마지막 블록에 포함(PASS 2, FAIL 0). `pg_constraint`에 `ck_share_requests_not_self CHECK ((requester_id <> owner_id))`가 있고 자기 요청 INSERT가 23514(`ck_share_requests_not_self`)로 거부된다. init 파일은 고치지 않았다. 실행은 DB-06과 같다(`npm run test:db`)
 
 ## 5. 백엔드 Task
 
@@ -834,6 +838,7 @@ P-01(성공 지표 기한)과 P-03(배포 범위)은 이 계획의 Task에 영�
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 0.6 | 2026-12-17 | DB-04~DB-07 수행 결과와 완료 조건 체크 반영. SQL 검증 파일 `backend/tests/db/*.constraints.sql`과 러너 `npm run test:db`(`backend/scripts/db-constraints.mjs`) 추가, U-04 근거 기록. 스키마와 합계 소요는 그대로 |
 | 0.5 | 2026-12-17 | BE-14~BE-24 수행 결과와 완료 조건 체크 반영. BE-03 허용 메서드에 PUT 추가(일정 수정·완료와 공유 카테고리 변경의 preflight). U-09 행에 백엔드 구현 방식 기록(확정 아님). 합계 소요와 FE Task는 그대로 |
 | 0.4 | 2026-12-17 | BE-01~BE-12 수행 결과와 완료 조건 체크 반영. 구현 선택 기록(U-07 일부): 언어 JavaScript(ESM), 테스트 러너 `node:test`, JWT `jsonwebtoken`, 비밀번호 해시 `bcryptjs`, 마이그레이션 psql 스크립트. 헬스 체크에 외부 API와 DB 지연 시간 추가. 합계 소요와 나머지 Task는 그대로 |
 | 0.3 | 2026-12-16 | PRD v0.13 기준으로 참조 갱신(P-03에 배포 대상 Vercel, Docker 미사용 기록). 내용 변경 없음 |

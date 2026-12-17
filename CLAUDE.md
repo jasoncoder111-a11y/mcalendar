@@ -32,6 +32,7 @@
 |---|---|---|
 | `npm test` | `tests/rules/`, `tests/api/` | 단위(순수 규칙)와 API 통합 테스트(`node:test`, `--test-concurrency=1`). Task별 완료 조건을 검증한다. 권한 위반(SC-17)은 `tests/api/authorization.test.js`와 픽스처 `tests/helpers/sc17.js` |
 | `npm run test:rules` / `npm run test:api` | 위와 같음 | 규칙 테스트만, API 통합 테스트만 |
+| `npm run test:db` | `scripts/db-constraints.mjs`, `tests/db/*.constraints.sql` | DB 제약 검증(DB-04~DB-07). 테스트 DB를 DB-03 스크립트로 다시 만든 뒤 psql로 SQL 파일을 실행해 제약별 PASS/FAIL을 출력한다. 각 파일은 트랜잭션 안에서 검증하고 ROLLBACK한다 |
 | `npm run test:e2e` | `scripts/e2e-scenarios.mjs` | 사용자 시나리오(SC-01~SC-18) 기반 종합 테스트. 앱을 실제 HTTP로 띄워 시나리오 순서대로 호출하고 결과를 리포트로 남긴다 |
 
 ### 시나리오 종합 테스트 (`scripts/e2e-scenarios.mjs`)
