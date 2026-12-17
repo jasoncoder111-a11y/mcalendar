@@ -4,6 +4,7 @@ import { validateCredentials, validateRefreshTokenBody } from './auth.validator.
 
 export function createAuthRouter(authService) {
   const router = Router();
+  router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }); // 토큰이 담긴 응답을 저장하지 않게 한다 (보안 점검 #10)
   const handle = (fn) => (req, res, next) => fn(req, res).catch(next);
 
   router.post('/signup', handle(async (req, res) => {

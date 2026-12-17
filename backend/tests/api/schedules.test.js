@@ -329,3 +329,11 @@ test('PR-33 수정 로그에 제목이 없다', async () => {
   assert.ok(logs.includes('schedule.updated'));
   assert.ok(!logs.includes('비밀제목XYZ'));
 });
+
+test('보안 점검 #1 범위 밖 일자(1900-01-01 이전, 2100-12-31 이후)는 400이다', async () => {
+  const a = await user('range@example.com');
+  for (const startDate of ['0100-01-01', '2101-01-01']) {
+    const r = await app.request('POST', '/api/v1/schedules', { token: a.token, body: { title: 'x', startDate, endDate: startDate, recurrence: 'daily' } });
+    assert.equal(r.status, 400, startDate);
+  }
+});

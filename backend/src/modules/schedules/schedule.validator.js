@@ -9,11 +9,15 @@ const invalid = (message) => badRequest('REQUEST_VALIDATION_FAILED', message);
 const isNil = (v) => v === undefined || v === null;
 
 function isRealDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !inRange(value)) return false;
   const [y, m, d] = value.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
+// BR-05 (제안): 일자 범위. 범위 밖 일자로 반복 회차 계산이 폭주하는 것을 막는다 (보안 점검 #1)
+export const DATE_MIN = '1900-01-01';
+export const DATE_MAX = '2100-12-31';
+const inRange = (value) => value >= DATE_MIN && value <= DATE_MAX;
 const isTime = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
 export function validateScheduleInput(body) {

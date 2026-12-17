@@ -85,3 +85,14 @@ describe('요청 경로', () => {
     expect(last()).toMatchObject({ method: 'GET', path: '/api/v1/visible-categories' });
   });
 });
+
+// 보안 점검 #11: 경로 파라미터는 인코딩해서 다른 API 경로로 바뀌지 않게 한다
+import { getSchedule as getScheduleForPath } from '../src/api/schedules.js';
+import { vi as viPath, it as itPath, expect as expectPath } from 'vitest';
+itPath('scheduleId에 경로 문자가 있어도 /schedules/ 아래 한 칸으로만 붙는다', async () => {
+  const calls = [];
+  viPath.stubGlobal('fetch', async (url) => { calls.push(String(url)); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }); });
+  await getScheduleForPath('../share-requests?role=received').catch(() => {});
+  expectPath(calls[0]).toContain('/schedules/..%2Fshare-requests%3Frole%3Dreceived');
+  viPath.unstubAllGlobals();
+});

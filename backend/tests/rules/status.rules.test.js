@@ -90,3 +90,32 @@ test('ST-01 반복 없음의 회차 상태와 완료 여부는 일정의 값과 
   assert.equal(isOccurrenceCompleted(plain, o), false);
   assert.equal(isOccurrenceCompleted({ ...plain, isCompleted: true }, o), true);
 });
+
+// 보안 점검 #1: 회차를 펼치지 않는 판정이 펼쳐서 세던 이전 방식과 같은 결과인지, 아주 오래된 시작일에도 빠른지 확인한다
+import { listStartedOccurrenceDates, addDays as addDaysRule, daysBetween as daysBetweenRule } from '../../src/modules/schedules/recurrence.rules.js';
+test('보안 점검 #1 hasOverdueOccurrence는 회차를 펼치지 않아도 같은 결과다', () => {
+  const today = '2026-12-16';
+  const cases = [
+    { recurrence: 'weekly', startDate: '2026-12-02', endDate: '2026-12-03' },
+    { recurrence: 'daily', startDate: '2026-12-10', endDate: '2026-12-10' },
+    { recurrence: 'monthly', startDate: '2026-01-31', endDate: '2026-01-31' },
+    { recurrence: 'yearly', startDate: '2024-02-29', endDate: '2024-02-29' },
+    { recurrence: 'weekly', startDate: '2026-12-02', endDate: '2026-12-02', recurrenceEndDate: '2026-12-09' },
+    { recurrence: 'daily', startDate: '2026-12-20', endDate: '2026-12-20' },
+  ];
+  for (const s of cases) {
+    const dates = listStartedOccurrenceDates(s, today);
+    const length = daysBetweenRule(s.startDate, s.endDate);
+    const all = new Set(dates.filter((d) => addDaysRule(d, length) < today));
+    for (const done of [new Set(), new Set(all), new Set([...all].slice(1))]) {
+      const expected = [...all].some((d) => !done.has(d));
+      assert.equal(hasOverdueOccurrence(s, today, done), expected, JSON.stringify(s));
+    }
+  }
+});
+
+test('보안 점검 #1 1900년부터 매일 반복해도 즉시 판정한다', () => {
+  const t0 = Date.now();
+  assert.equal(hasOverdueOccurrence({ recurrence: 'daily', startDate: '1900-01-01', endDate: '1900-01-01' }, '2026-12-16', new Set()), true);
+  assert.ok(Date.now() - t0 < 200);
+});

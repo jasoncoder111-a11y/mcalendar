@@ -33,31 +33,31 @@ export function listSchedules(params) {
   return request('GET', path, { query });
 }
 
-export const getSchedule = (scheduleId) => request('GET', `/schedules/${scheduleId}`);
+export const getSchedule = (scheduleId) => request('GET', `/schedules/${encodeURIComponent(scheduleId)}`);
 
 // input: { title, startDate, endDate, startTime, endTime, categoryId, recurrence, recurrenceEndDate }
 export const createSchedule = (input) => request('POST', '/schedules', { body: input });
 
 // 반복 일정은 confirmRecurrence=true여야 반복 전체에 적용된다(WF-09). 아니면 서버가 400으로 거부하고 바뀌지 않는다
 export const updateSchedule = (scheduleId, input, { confirmRecurrence = false } = {}) =>
-  request('PUT', `/schedules/${scheduleId}`, { body: input, query: { confirmRecurrence: confirmRecurrence ? 'true' : undefined } });
+  request('PUT', `/schedules/${encodeURIComponent(scheduleId)}`, { body: input, query: { confirmRecurrence: confirmRecurrence ? 'true' : undefined } });
 
 export const deleteSchedule = (scheduleId, { confirmRecurrence = false } = {}) =>
-  request('DELETE', `/schedules/${scheduleId}`, { query: { confirmRecurrence: confirmRecurrence ? 'true' : undefined } });
+  request('DELETE', `/schedules/${encodeURIComponent(scheduleId)}`, { query: { confirmRecurrence: confirmRecurrence ? 'true' : undefined } });
 
 // 비반복 일정의 완료·해제. 응답은 서버가 계산한 상태를 담은 Schedule
-export const completeSchedule = (scheduleId) => request('PUT', `/schedules/${scheduleId}/completion`);
-export const uncompleteSchedule = (scheduleId) => request('DELETE', `/schedules/${scheduleId}/completion`);
+export const completeSchedule = (scheduleId) => request('PUT', `/schedules/${encodeURIComponent(scheduleId)}/completion`);
+export const uncompleteSchedule = (scheduleId) => request('DELETE', `/schedules/${encodeURIComponent(scheduleId)}/completion`);
 
 // 반복 일정의 회차 완료·해제. occurrenceStartDate는 회차의 시작일자. 응답은 OccurrenceCompletion
 export const completeOccurrence = (scheduleId, occurrenceStartDate) =>
-  request('PUT', `/schedules/${scheduleId}/occurrences/${occurrenceStartDate}/completion`);
+  request('PUT', `/schedules/${encodeURIComponent(scheduleId)}/occurrences/${encodeURIComponent(occurrenceStartDate)}/completion`);
 export const uncompleteOccurrence = (scheduleId, occurrenceStartDate) =>
-  request('DELETE', `/schedules/${scheduleId}/occurrences/${occurrenceStartDate}/completion`);
+  request('DELETE', `/schedules/${encodeURIComponent(scheduleId)}/occurrences/${encodeURIComponent(occurrenceStartDate)}/completion`);
 
 // 드래그 이동(FE-11). move: { fromOccurrenceStartDate?, toStartDate, toStartTime? }
 export const moveSchedule = (scheduleId, move, { confirmRecurrence = false } = {}) =>
-  request('POST', `/schedules/${scheduleId}/move`, { body: move, query: { confirmRecurrence: confirmRecurrence ? 'true' : undefined } });
+  request('POST', `/schedules/${encodeURIComponent(scheduleId)}/move`, { body: move, query: { confirmRecurrence: confirmRecurrence ? 'true' : undefined } });
 
 // 캘린더 기간 조회(회차 전개, FE-09). from, to는 필수
 export function listOccurrences({ from, to, ownerIds, categoryIds }) {

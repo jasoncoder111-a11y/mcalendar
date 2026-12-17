@@ -261,3 +261,9 @@ test('PR-33 인증 요청 로그에 사용자 id가 있고 토큰은 없다', as
   assert.equal(line.userId, 1);
   assert.ok(!JSON.stringify(app.logger.lines).includes(t.accessToken));
 });
+
+test('보안 점검 #10 토큰이 담긴 인증 응답은 저장하지 않고 nosniff 헤더가 붙는다', async () => {
+  const res = await fetch(`${app.url}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+});

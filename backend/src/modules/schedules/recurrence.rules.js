@@ -129,5 +129,12 @@ export function listStartedOccurrenceDates(schedule, date) {
   return Array.from({ length: last + 1 }, (_, i) => occurrenceStart(schedule.startDate, schedule.recurrence, i));
 }
 
+// 끝이 date보다 앞선(이미 끝난) 회차 수와 그 마지막 시작일자. 회차를 펼치지 않고 번호로만 센다(보안 점검 #1: 연산량이 회차 수에 비례하지 않게 한다)
+export function countEndedOccurrences(schedule, date) {
+  if (schedule.recurrence === 'none') return 0;
+  const cutoff = addDays(date, -daysBetween(schedule.startDate, schedule.endDate) - 1); // 시작이 cutoff 이하이면 끝이 date보다 앞선다
+  return { count: lastIndexStartingOnOrBefore(schedule, cutoff) + 1, cutoff };
+}
+
 // VR-06, VR-07, FR-19의 2번: 기간 [from, to]와 겹치는 회차가 하나라도 있는지. 반복 없음은 일정 자체로 판정
 export const hasOccurrenceInPeriod = (schedule, from, to) => expandOccurrences(schedule, from, to).length > 0;

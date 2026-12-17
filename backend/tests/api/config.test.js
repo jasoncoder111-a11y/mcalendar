@@ -41,3 +41,9 @@ test('CORS 기본값: development는 5173, test는 빈 목록, 와일드카드 �
 test('test 환경은 TEST_DATABASE_URL을 쓴다', () => {
   assert.throws(() => loadConfig({ ...base, NODE_ENV: 'test' }), ConfigError);
 });
+
+test('보안 점검 #7 운영에서는 JWT_SECRET이 32자 미만이면 시작하지 않는다', () => {
+  assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', CORS_ALLOWED_ORIGINS: 'https://app.example.com' }), ConfigError);
+  assert.doesNotThrow(() => loadConfig({ ...base, JWT_SECRET: 'x'.repeat(32), NODE_ENV: 'production', CORS_ALLOWED_ORIGINS: 'https://app.example.com' }));
+  assert.doesNotThrow(() => loadConfig(base)); // 개발·테스트는 제한하지 않는다
+});

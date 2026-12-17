@@ -9,10 +9,15 @@ const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 };
 
 export class ConfigError extends Error {}
 
-function requireSecret(env, key) {
+export const MIN_PRODUCTION_SECRET_LENGTH = 32; // 보안 점검 #7: 운영에서 HS256 키를 무차별 대입하기 어렵게 한다 (제안)
+
+function requireSecret(env, key, { minLength = 1 } = {}) {
   const value = env[key];
   if (value === undefined || value.trim() === '') {
     throw new ConfigError(`필수 환경 변수가 없습니다: ${key}`);
+  }
+  if (value.length < minLength) {
+    throw new ConfigError(`${key}는 ${minLength}자 이상이어야 합니다`);
   }
   return value;
 }
@@ -81,7 +86,7 @@ export function loadConfig(env = process.env) {
     nodeEnv,
     port: parsePort(env),
     databaseUrl,
-    jwtSecret: requireSecret(env, 'JWT_SECRET'),
+    jwtSecret: requireSecret(env, 'JWT_SECRET', { minLength: nodeEnv === 'production' ? MIN_PRODUCTION_SECRET_LENGTH : 1 }),
     accessTtlSeconds: parseTtlSeconds(env, 'JWT_ACCESS_TTL', DEFAULT_ACCESS_TTL),
     refreshTtlSeconds: parseTtlSeconds(env, 'JWT_REFRESH_TTL', DEFAULT_REFRESH_TTL),
     timezone: parseTimezone(env),

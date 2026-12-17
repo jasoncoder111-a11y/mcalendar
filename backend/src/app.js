@@ -21,6 +21,7 @@ import { mountSwaggerUi } from './docs/swagger-ui.js';
 export function createApp({ pool, logger, config, clock }) {
   const app = express();
   app.disable('x-powered-by');
+  app.use((req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); next(); }); // 보안 점검 #10
   app.use(createRequestLogger(logger));
   app.use(createCors(config.corsAllowedOrigins));
   app.use(express.json({ limit: '100kb' }));
