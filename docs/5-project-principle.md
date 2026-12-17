@@ -1,6 +1,6 @@
 # TCalendar 프로젝트 구조 설계 원칙 (초안)
 
-> **버전 0.11** (최종 수정일: 2026-12-16, 승인 전). 변경 이력은 7.2절에 기록한다.
+> **버전 0.12** (최종 수정일: 2026-12-17, 승인 전). 변경 이력은 7.2절에 기록한다.
 > **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.5, [PRD](./2-prd.md) v0.13, [사용자 시나리오](./3-user-scenario.md) v0.10, [와이어프레임](./4-wireframes.md) v0.8. 내용이 다르면 도메인 정의서, PRD, 시나리오, 와이어프레임, 이 문서 순으로 따른다.
 > 규칙은 번호(NFR, FR, BR, ST, SH, VR, Q, SC, WF, P)로만 참조하고 내용을 옮기지 않는다. "FR-04의 3번"은 PRD 인수 기준이다.
 > 확정된 기술 제약은 React 19(빌드 도구 Vite), Node.js 26 + Express, PostgreSQL 17뿐이다(NFR-02). **(제안)** 은 기준 문서에 없어 이 문서가 제안하는 내용이며 확정이 아니다. 언어(JavaScript/TypeScript)도 정해지지 않았으므로 예시의 파일 확장자 `.js`, `.jsx`는 모두 (제안)이다.
@@ -243,6 +243,10 @@ common(errors, clock, logger), config는 rules를 제외한 모든 레이어가 
 
 | 변수 | 기본값 | 비고 |
 |---|---|---|
+| `NODE_ENV` | `development` | `development`, `test`, `production` 중 하나. 다르면 시작하지 않는다. test는 `TEST_DATABASE_URL`을 쓴다(구현 반영) |
+| `DATABASE_URL`, `TEST_DATABASE_URL` | 없음(필수) | 비밀 값. 환경이 test이면 `TEST_DATABASE_URL`만 필수다 |
+| `JWT_SECRET` | 없음(필수) | 비밀 값(변수 이름은 제안) |
+| `EXTERNAL_HEALTH_CHECKS` | 빈 목록 | 헬스 체크에 포함할 외부 API. 쉼표로 구분한 `이름=URL`(http, https)이며 형식이 잘못되었거나 이름이 `database`이면 시작하지 않는다(PR-35) |
 | `JWT_ACCESS_TTL` | `15m` | 사용자 확정(NFR-06) |
 | `JWT_REFRESH_TTL` | `14d` | 사용자 확정(NFR-06) |
 | `PORT` (백엔드 서버 포트) | `3000` | 사용자 확정. 포트가 이미 사용 중이면 시작하지 않는다 |
@@ -289,7 +293,9 @@ common(errors, clock, logger), config는 rules를 제외한 모든 레이어가 
 - 테스트 DB는 테스트 시작 시 모든 마이그레이션을 적용한다. 개발용 샘플 데이터는 마이그레이션과 분리한다. 마이그레이션 도구는 정하지 않는다(제안: SQL 파일을 순서대로 실행하는 작은 스크립트).
 
 **PR-35 운영 기능은 최소로 두고 배포 방식에 중립을 지킨다**
-- 인증 없이 프로세스와 DB 연결 상태를 반환하는 헬스 체크 하나를 둔다(경로 제안: `GET /api/health`).
+- 인증 없이 프로세스, DB, 환경 변수 `EXTERNAL_HEALTH_CHECKS`로 지정한 외부 API의 상태를 항목별로 반환하는 헬스 체크 하나를 둔다(경로 제안: `GET /api/health`). 모두 정상이면 200, 하나라도 `down`이면 503이다. 항목마다 3초 제한이 있고 병렬로 확인한다.
+- DB 항목은 API 서버와 DB 서버 사이의 통신 지연을 확인할 수 있도록 연결 확보 시간(`acquireMs`)과 `SELECT 1` 왕복 시간(`queryMs`), 풀 상태를 담는다. 외부 API는 5xx가 아니면 정상으로 본다.
+- 인증 없는 응답이므로 오류 내용과 외부 API 주소를 응답에 싣지 않고 로그에만 남긴다(PR-33).
 - DB 커넥션 풀은 `db/pool` 하나만 만들어 공유한다.
 - 배포 대상은 Vercel, 컨테이너(Docker)는 쓰지 않는다(P-03 일부 확정). 배포 범위, 운영 DB, 운영 도메인은 아직 정하지 않았다. 개발과 테스트는 로컬에 설치한 PostgreSQL 17을 직접 쓴다. 배포 대상 전용 코드나 설정은 배포 범위가 정해질 때까지 저장소에 넣지 않으며, 같은 코드가 설정(PR-28)만 바꿔 실행되어야 한다.
 - 성능 목표가 없으므로(PRD 4절) 메트릭 수집은 만들지 않는다.
@@ -354,9 +360,10 @@ backend/
 │   ├── common/
 │   │   ├── errors.js
 │   │   ├── clock.js
-│   │   └── logger.js
+│   │   ├── logger.js
+│   │   └── mask.js           # 로그용 마스킹(이메일)
 │   └── modules/
-│       ├── health/health.routes.js
+│       ├── health/          # health.routes, health.checks (DB·외부 API 항목)
 │       ├── auth/            # auth.routes, auth.validator, auth.service, token.service, user.repository, session.repository
 │       ├── categories/      # category.routes, .validator, .service, .rules, .repository
 │       ├── schedules/       # schedule.routes, .validator, .service, .rules, .repository,
@@ -491,6 +498,7 @@ frontend/
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 0.12 | 2026-12-17 | 구현 반영(BE-01~BE-12): PR-28 환경 변수 표에 `NODE_ENV`, DB·서명 키 필수 값, `EXTERNAL_HEALTH_CHECKS` 추가, PR-35 헬스 체크를 DB·외부 API 항목별 확인과 지연 시간, 장애 시 503으로 확장, 6.2절 디렉토리에 `common/mask.js`, `health.checks.js`, 테스트 헬퍼 반영 |
 | 0.11 | 2026-12-16 | P-03 일부 확정 반영(PRD v0.13): 배포 대상 Vercel, 컨테이너 미사용을 PR-35 부근에 기록. 배포 범위 등은 미결 유지 |
 | 0.10 | 2026-12-16 | U-01~U-06 확정 반영(Q-15~Q-20): PR-10의 인증 제외 목록에 토큰 갱신과 로그아웃 추가, PR-36의 FR-01 번호 범위 갱신. PRD v0.12 기준 |
 | 0.9 | 2026-12-16 | P-02 확정(한국 시간, `APP_TIMEZONE` 기본값 `Asia/Seoul`): PR-26, PR-28, PR-20 문구 갱신. PR-28이 허용 출처를 필수 값으로 적어 기본값 표와 어긋나던 불일치 수정. PRD v0.11 기준 |
