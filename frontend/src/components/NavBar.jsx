@@ -1,5 +1,6 @@
 // WF 3.1 내비게이션: 데스크톱은 상단 바, 모바일은 상단 로고줄과 하단 탭(제안)
 import { NavLink } from 'react-router-dom';
+import ThemeToggle from './ThemeToggle.jsx';
 import './NavBar.css';
 
 const MENUS = [
@@ -21,6 +22,7 @@ export default function NavBar({ email, onLogOut }) {
         <nav className="topbar__menu" aria-label="주 메뉴">{links}</nav>
         <div className="topbar__user">
           <span className="topbar__email">{email}</span>
+          <ThemeToggle />
           <button type="button" className="btn" onClick={onLogOut}>로그아웃</button>
         </div>
       </header>

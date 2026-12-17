@@ -3,6 +3,10 @@
   --color-primary: #6c5ce7;
   --color-primary-hover: #5b4bd6;
   --color-primary-soft: #efedfd;
+  --color-on-primary: #ffffff;
+  --color-nav-text: #444444;
+  --color-user-text: #555555;
+  --color-backdrop: rgba(0, 0, 0, 0.4);
   --color-text: #222222;
   --color-text-sub: #767676;
   --color-text-disabled: #b5b5b5;
@@ -43,4 +47,41 @@
   --width-desktop: 1280px;
   --sidebar-width: 240px;
   --topbar-height: 56px;
+}
+
+/* 다크 모드 (docs/9-style-guide.md 2.5). html[data-theme='dark']일 때 같은 토큰의 값만 바꾼다 */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-primary: #8071f0;
+  --color-primary-hover: #9286f3;
+  --color-primary-soft: #2a2745;
+  --color-nav-text: #c9cbd6;
+  --color-user-text: #a0a3b1;
+  --color-backdrop: rgba(0, 0, 0, 0.6);
+  --color-text: #ececf1;
+  --color-text-sub: #a0a3b1;
+  --color-text-disabled: #5c5f6e;
+  --color-border: #2e3038;
+  --color-border-strong: #454856;
+  --color-bg: #16171d;
+  --color-bg-sub: #1e2028;
+  --color-today-bg: #1d2733;
+  --color-sunday: #ff6b66;
+  --color-danger: #ff6b66;
+  --color-own: #8071f0;
+  --color-shared: #f0a042;
+  --color-ok: #4cc38a;
+  --color-status-not-started: #8e9bea;
+  --color-status-not-started-bg: #252a4a;
+  --color-status-in-progress: #4cc38a;
+  --color-status-in-progress-bg: #173528;
+  --color-status-overdue: #ff6b66;
+  --color-status-overdue-bg: #3d1f1f;
+  --color-status-completed: #9a9daa;
+  --color-status-completed-bg: #272932;
+  --color-shared-bg: #3a2d18;
+  --color-today-border: #ececf1;
+  --color-now-line: #ff6b66;
+  --color-scroll-track: #262830;
+  --color-scroll-thumb: #5c5f6e;
 }

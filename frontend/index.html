@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TCalendar</title>
+    <script>
+      // 화면을 그리기 전에 모드를 정해 첫 화면이 깜빡이지 않게 한다 (docs/9-style-guide.md 2.5). src/utils/theme.js와 같은 규칙
+      (function () {
+        var c = null;
+        try { c = localStorage.getItem('tcalendar.theme'); } catch (e) {}
+        var dark = c === 'dark' || (c !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

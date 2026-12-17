@@ -1,4 +1,5 @@
 // WF-01 로그인·가입
+import ThemeToggle from '../../components/ThemeToggle.jsx';
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
@@ -46,6 +47,7 @@ export default function LoginPage() {
 
   return (
     <main className="login">
+      <div className="login__theme"><ThemeToggle /></div>
       <h1 className="login__brand">TCalendar</h1>
       <section className="login__card">
         <div className="tabs" role="tablist" aria-label="로그인 또는 가입">

@@ -1,7 +1,7 @@
 /* 공용 UI 요소 모양 (docs/9-style-guide.md 5절) */
 .btn { height: 32px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--color-border-strong); background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; }
 .btn:hover:not(:disabled) { background: var(--color-bg-sub); }
-.btn--primary { height: 40px; background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-size: 14px; font-weight: 700; }
+.btn--primary { height: 40px; background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-size: 14px; font-weight: 700; }
 .btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); }
 .btn--danger { color: var(--color-danger); border-color: var(--color-danger); }
 .btn--block { width: 100%; }

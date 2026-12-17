@@ -15,7 +15,7 @@
 .cal__tab + .cal__tab { margin-left: -1px; }
 .cal__tab:first-child { border-radius: var(--radius) 0 0 var(--radius); }
 .cal__tab:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-.cal__tab.is-active { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-bg); position: relative; }
+.cal__tab.is-active { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); position: relative; }
 .cal__new { display: inline-flex; align-items: center; height: 36px; text-decoration: none; flex: none; }
 
 .cal__message { margin: 0; padding: 16px; color: var(--color-text-sub); }
@@ -45,7 +45,7 @@
 .chip__title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip__time { flex: none; font-weight: 600; }
 .chip__owner { flex: none; max-width: 48px; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-sub); font-size: 11px; }
-.chip__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: var(--radius); background: var(--color-own); color: var(--color-bg); font-size: 10px; font-weight: 700; line-height: 1; }
+.chip__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: var(--radius); background: var(--color-own); color: var(--color-on-primary); font-size: 10px; font-weight: 700; line-height: 1; }
 .chip--done .chip__icon, .blk--done .chip__icon { background: var(--color-status-completed); }
 .chip__dot { display: none; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--color-shared); }
 .chip__done { flex: none; font-weight: 600; color: var(--color-status-completed); }
