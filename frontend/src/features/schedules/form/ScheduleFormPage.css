@@ -1,0 +1,48 @@
+/* WF-04 일정 폼 (docs/9-style-guide.md 5.9). 데스크톱은 중앙 카드, 모바일은 전체 화면 세로 배치 */
+.sform { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+.sform__card { border: 1px solid var(--color-border); border-radius: var(--radius-dialog); background: var(--color-bg); }
+.sform__head { display: flex; align-items: center; gap: 8px; padding: 16px 24px; border-bottom: 1px solid var(--color-border); }
+.sform__title { margin: 0; font-size: 18px; font-weight: 700; flex: 1; min-width: 0; }
+.sform__back { display: none; }
+.sform__fields { border: 0; margin: 0; padding: 16px 24px 8px; min-width: 0; }
+.sform__row { display: grid; grid-template-columns: 80px minmax(0, 1fr) 80px minmax(0, 1fr); column-gap: 8px; align-items: center; min-height: 44px; margin-bottom: 8px; }
+.sform__row--single { grid-template-columns: 80px minmax(0, 1fr); }
+.sform__label { font-size: 14px; color: var(--color-text-sub); }
+.sform__row .field__input { width: 100%; min-width: 0; }
+.sform__span { grid-column: 2 / -1; }
+.sform__row > .sform__input-group { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.sform__input-group .field__input { flex: 1; }
+.sform__input-group .sform__label { flex: none; }
+.sform__check { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.sform__check input { width: 16px; height: 16px; accent-color: var(--color-primary); margin: 0; }
+.sform__error { margin: -4px 0 8px 88px; font-size: 12px; color: var(--color-danger); }
+.sform__error::before { content: '! '; font-weight: 700; }
+.sform__notice { margin: 0 24px; padding: 8px 12px; font-size: 13px; background: var(--color-bg-sub); border-radius: var(--radius); color: var(--color-text-sub); }
+.sform__form-error { margin: 8px 24px 0; font-size: 13px; color: var(--color-danger); }
+.sform__actions { display: flex; align-items: center; gap: 8px; margin: 0; min-width: 0; padding: 16px 24px; border: 0; border-top: 1px solid var(--color-border); }
+.sform__actions .btn--primary { height: 36px; padding: 0 20px; }
+.sform__spacer { flex: 1; }
+.field__input[aria-invalid='true'] { border-color: var(--color-danger); }
+.field__input:disabled { background: var(--color-bg-sub); color: var(--color-text-disabled); cursor: not-allowed; }
+
+/* 폼 화면에서는 모바일 하단 탭을 숨긴다 (페이지가 body에 is-form-page를 붙인다) */
+body.is-form-page .tabbar { display: none; }
+body.is-form-page .app-shell__body { padding-bottom: 0; }
+
+@media (max-width: 767px) {
+  .sform { margin: 0; padding: 0; max-width: none; }
+  .sform__card { border: 0; border-radius: 0; }
+  .sform__head { padding: 12px 16px; }
+  .sform__back { display: inline-block; width: 40px; height: 40px; padding: 0; }
+  .sform__fields { padding: 12px 16px 8px; }
+  .sform__row, .sform__row--single { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-bottom: 12px; }
+  .sform__row--pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; }
+  .sform__row--pair .sform__label--a { grid-column: 1; grid-row: 1; }
+  .sform__row--pair .sform__label--b { grid-column: 2; grid-row: 1; }
+  .sform__row--pair .sform__cell-a { grid-column: 1; grid-row: 2; }
+  .sform__row--pair .sform__cell-b { grid-column: 2; grid-row: 2; }
+  .sform__span { grid-column: auto; }
+  .sform__error { margin: -8px 0 12px; }
+  .sform__notice, .sform__form-error { margin-left: 16px; margin-right: 16px; }
+  .sform__actions { padding: 12px 16px; position: sticky; bottom: 0; background: var(--color-bg); }
+}

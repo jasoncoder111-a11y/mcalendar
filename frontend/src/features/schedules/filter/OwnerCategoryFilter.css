@@ -1,0 +1,24 @@
+/* 사용자·카테고리 선택 패널 (docs/9-style-guide.md 5.5). 데스크톱은 왼쪽 패널, 모바일은 시트 안에서만 보인다 */
+.ocf__open { display: none; }
+.ocf--side { width: var(--sidebar-width); flex: none; padding: 16px; border-right: 1px solid var(--color-border); }
+.ocf__section { margin: 16px 0 4px; font-size: 15px; font-weight: 700; line-height: 1.4; }
+.ocf__section:first-child { margin-top: 0; }
+.ocf__tree, .ocf__cats { list-style: none; margin: 0; padding: 0; }
+.ocf__cats { padding-left: 24px; }
+.ocf__check { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--color-text); cursor: pointer; font-size: 14px; }
+.ocf__check input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-primary); flex: none; }
+.ocf__owner { font-weight: 700; }
+.ocf__email { font-weight: 400; color: var(--color-text-sub); font-size: 12px; overflow-wrap: anywhere; }
+.ocf__some { color: var(--color-text-sub); font-size: 12px; }
+.ocf__statuses { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+.ocf__period { display: flex; flex-direction: column; gap: 4px; }
+.ocf__period .field__input { width: 100%; min-width: 0; }
+.ocf__note { margin: 4px 0; font-size: 12px; color: var(--color-text-sub); }
+.ocf__note--error { color: var(--color-danger); }
+.ocf__link { border: 0; background: none; padding: 0; color: var(--color-primary); text-decoration: underline; cursor: pointer; font-size: inherit; }
+
+@media (max-width: 767px) {
+  .ocf--side { display: none; }
+  .ocf__open { display: inline-block; }
+  .ocf__check { min-height: 40px; } /* 터치 대상 40px (스타일 가이드 4절) */
+}

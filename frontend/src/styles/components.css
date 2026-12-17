@@ -1,0 +1,14 @@
+/* 공용 UI 요소 모양 (docs/9-style-guide.md 5절) */
+.btn { height: 32px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--color-border-strong); background: var(--color-bg); color: var(--color-text); font-size: 13px; cursor: pointer; }
+.btn:hover:not(:disabled) { background: var(--color-bg-sub); }
+.btn--primary { height: 40px; background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-size: 14px; font-weight: 700; }
+.btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+.btn--danger { color: var(--color-danger); border-color: var(--color-danger); }
+.btn--block { width: 100%; }
+.btn:disabled { background: var(--color-bg-sub); color: var(--color-text-disabled); cursor: not-allowed; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.field__label { font-size: 14px; color: var(--color-text-sub); }
+.field__input { height: 36px; padding: 0 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius); font: inherit; color: var(--color-text); background: var(--color-bg); }
+.field__input:focus { outline: 2px solid var(--color-primary); outline-offset: -1px; }
+.boot { padding: 48px 24px; color: var(--color-text-sub); }
+.btn--small { height: 32px; font-size: 13px; }

@@ -1,0 +1,46 @@
+/* 디자인 토큰: docs/9-style-guide.md (시안 A). 색, 글꼴, 간격은 여기서만 정한다 */
+:root {
+  --color-primary: #6c5ce7;
+  --color-primary-hover: #5b4bd6;
+  --color-primary-soft: #efedfd;
+  --color-text: #222222;
+  --color-text-sub: #767676;
+  --color-text-disabled: #b5b5b5;
+  --color-border: #e3e3e3;
+  --color-border-strong: #c8c8c8;
+  --color-bg: #ffffff;
+  --color-bg-sub: #f7f7f7;
+  --color-today-bg: #f0f6fb;
+  --color-sunday: #e5322d;
+  --color-danger: #e5322d;
+  --color-own: #6c5ce7;
+  --color-shared: #e08a1e;
+  --color-ok: #2e9e6b;
+
+  /* 일정 상태 색 (docs/9-style-guide.md 2.3). 글자와 함께 쓰고 색만으로 구분하지 않는다 */
+  --color-status-not-started: #6c7bdb;
+  --color-status-not-started-bg: #eef0fc;
+  --color-status-in-progress: #2e9e6b;
+  --color-status-in-progress-bg: #e7f5ee;
+  --color-status-overdue: #e5322d;
+  --color-status-overdue-bg: #fdeceb;
+  --color-status-completed: #9a9a9a;
+  --color-status-completed-bg: #f2f2f2;
+
+  /* 캘린더 (FE-09~FE-11, docs/9-style-guide.md 2.1, 2.2, 5.7, 5.12). 공유받은 일정 칩 바탕은 --color-shared의 연한 색 */
+  --color-shared-bg: #fdf3e3;
+  --color-today-border: #222222;
+  --color-now-line: #e5322d;
+  --color-scroll-track: #f0f0f0;
+  --color-scroll-thumb: #9a9a9a;
+
+  --font-base: 'Noto Sans KR', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --radius: 2px;
+  --radius-dialog: 4px;
+
+  /* 기준 너비 (NFR-01, PR-06). 휴대폰용 라우트를 따로 만들지 않고 이 너비로 같은 화면을 맞춘다 */
+  --width-mobile: 360px;
+  --width-desktop: 1280px;
+  --sidebar-width: 240px;
+  --topbar-height: 56px;
+}

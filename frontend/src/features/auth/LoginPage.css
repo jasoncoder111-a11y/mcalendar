@@ -1,0 +1,10 @@
+.login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px 16px; background: var(--color-bg-sub); }
+.login__brand { margin: 0; font-size: 28px; font-weight: 700; color: var(--color-primary); }
+.login__card { width: 100%; max-width: 420px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-dialog); padding: 24px; }
+.tabs { display: flex; margin-bottom: 20px; }
+.tabs__tab { flex: 1; height: 40px; background: var(--color-bg-sub); border: 1px solid var(--color-border-strong); color: var(--color-text); font-size: 14px; cursor: pointer; }
+.tabs__tab + .tabs__tab { border-left: 0; }
+.tabs__tab[aria-selected='true'] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-weight: 700; }
+.login__hint { margin: -4px 0 8px; font-size: 12px; color: var(--color-text-sub); }
+.login__notice { margin: 0 0 8px; color: var(--color-ok); font-size: 13px; }
+.login__error { min-height: 20px; margin: 0 0 12px; color: var(--color-danger); font-size: 13px; }

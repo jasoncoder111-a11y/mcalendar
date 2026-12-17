@@ -1,0 +1,17 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { margin: 0; min-height: 100%; }
+body {
+  font-family: var(--font-base);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+  font-variant-numeric: tabular-nums;
+  overflow-x: hidden; /* 360px에서도 가로 스크롤이 없어야 한다 (FE-01) */
+}
+button { font-family: inherit; }
+a { color: inherit; }
+@media (max-width: 767px) {
+  body { font-size: 14px; }
+}
+.page-placeholder { padding: 24px; }
