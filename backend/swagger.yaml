@@ -1,11 +1,12 @@
 # TCalendar API 명세 (OpenAPI 3.0.3)
-# 버전: 0.3.0 (info.version과 같은 값. 명세를 바꾸면 둘을 함께 올린다)
-# 최종 수정일: 2026-12-17 (초안, 승인 전)
-# 기준 문서: docs/ 도메인 정의서 v0.4, PRD v0.11, 사용자 시나리오 v0.8, 와이어프레임 v0.6,
-#            구조 설계 원칙 v0.12, 아키텍처 다이어그램 v0.4, ERD v0.3, 실행 계획 v0.5
+# 버전: 0.4.0 (info.version과 같은 값. 명세를 바꾸면 둘을 함께 올린다)
+# 최종 수정일: 2026-12-18 (초안, 승인 전)
+# 기준 문서: docs/ 도메인 정의서 v0.6, PRD v0.13, 사용자 시나리오 v0.10, 와이어프레임 v0.9,
+#            구조 설계 원칙 v0.12, 아키텍처 다이어그램 v0.4, ERD v0.3, 실행 계획 v0.6
 #
 # 변경 이력
 # | 버전  | 날짜       | 변경 내용 |
+# | 0.4.0 | 2026-12-18 | 구현 코드와 대조(보안 점검 반영): 일정 일자 범위 1900-01-01~2100-12-31(BR-05 (제안), 밖이면 400 `REQUEST_VALIDATION_FAILED`)을 `Date`와 일자 파라미터·필드에 명시. 공통 응답 헤더(`X-Content-Type-Options: nosniff`, `X-Request-Id`)와 `/auth/*`의 `Cache-Control: no-store` 추가. 본문 파싱 오류·크기 초과(100kb)·body-parser 4xx를 400으로 명시. 운영에서 `JWT_SECRET` 32자 미만이면 시작하지 않음을 명시. CORS preflight 허용 메서드·헤더 명시(PUT 포함). 판정 순서(출처 → 본문 파싱 → 인증 → 경로·형식 → 서비스)와 숫자가 아닌 경로 id의 404, 인증 전 없는 경로의 401을 명시. 입력 스키마를 코드에 맞춤(앞뒤 공백 제거, 이메일 254자, 리프레시 토큰 512자, 공유 이유의 형식 상한, `categoryIds` 중복 제거·최대 1000개·빈 목록의 오류 코드, `toStartTime`·`fromOccurrenceStartDate`의 null 허용, 반복 키 규칙). 정의하지 않은 필드를 버리는 구현에 맞춰 `additionalProperties: false` 삭제. 코드가 싣지 않는 `ErrorResponse.details` 삭제, 예시 메시지를 코드 문구로 교체. `ShareRequest`·`Share`의 `createdAt`을 필수로(항상 응답). 승인의 409 `SHARE_ALREADY_ACTIVE`, 정렬 규칙(카테고리 '기본' 먼저 id 순, 공유 범위의 이메일 순) 반영. 헬스 체크 필드 설명 보완 |
 # | 0.3.0 | 2026-12-17 | 구현 반영(BE-14~BE-24): 나머지 operation 18개에 `x-implemented: true` 표시(전체 30개 구현). 오류 코드 `SCHEDULE_MOVE_TIME_NOT_ALLOWED` 추가. `ShareRequest`·`Share`에 `createdAt` 추가(제안). 캘린더 조회 범위 최대 366일, 목록·회차 정렬의 동률 규칙, 반복 일정 이동 시 반복 종료일·회차 완료 기록 처리, 공유 요청·공유 목록 순서를 (제안)으로 명시. 카테고리 삭제의 U-09 구현 방식(서버 거부 없음) 명시 |
 # | 0.2.0 | 2026-12-17 | 구현 반영(BE-01~BE-12): 구현된 operation에 `x-implemented: true` 표시, 헬스 체크 응답을 DB·외부 API 항목별 상태와 지연 시간으로 변경하고 503 추가, 오류 코드 카탈로그에 공통 코드 추가, 비밀번호·이름·제목 길이와 CORS preflight 동작 명시 |
 # | 0.1.1 | 2026-12-16 | U-01~U-06 확정 반영(Q-15~Q-20): 로그아웃을 인증 제외로 변경(401·403 응답 제거), 자기 요청 거부와 공유 일정 읽기 전용의 (제안) 표기 제거 |
@@ -14,33 +15,46 @@
 openapi: 3.0.3
 info:
   title: TCalendar API
-  version: 0.3.0
+  version: 0.4.0
   description: |
-    TCalendar 백엔드 API 명세 (초안, 2026-12-16). 기준 문서: docs/1~8. 내용이 다르면 docs의 우선순위(CLAUDE.md)를 따른다.
+    TCalendar 백엔드 API 명세 (초안, 2026-12-18). 기준 문서: docs/1~8. 내용이 다르면 docs의 우선순위(CLAUDE.md)를 따른다.
     각 operation의 `x-source`는 근거 규칙 번호다. **(제안)** 은 문서에 없어 이 명세가 제안하는 내용이며 확정이 아니다.
 
     **공통 규칙**
     - 경로는 `/api/v1`로 시작하고 리소스는 복수형 kebab-case다(PR-20). 헬스 체크만 `/api/health`다(PR-35).
     - 인증은 `Authorization: Bearer <JWT 액세스 토큰>`만 쓴다. 쿠키를 쓰지 않는다(NFR-06, PR-36, PR-37).
     - 일자는 `YYYY-MM-DD`, 시간은 `HH:mm` 문자열로 따로 주고받고 종일 일정의 시간은 `null`이다. 일시를 합치지 않는다(PR-20). "오늘"은 서버가 `APP_TIMEZONE`(Asia/Seoul) 기준으로 계산한다(FR-06의 4번).
+    - 일정의 일자 입력(`startDate`, `endDate`, `recurrenceEndDate`, 회차 시작일자 경로 값, 목록·캘린더의 `from`·`to`, 이동의 `toStartDate`·`fromOccurrenceStartDate`)은 실제 있는 날짜이고 1900-01-01~2100-12-31 범위여야 한다. 밖이면 400 `REQUEST_VALIDATION_FAILED`다(BR-05 (제안), 반복 회차 계산 폭주 방지).
     - 회차 전개, 상태 판정, 필터, 정렬은 서버가 계산한다(PR-12). 공유 범위는 서버가 조회 단계에서 한정하며, 범위 밖 id는 오류 없이 결과에서 빠진다(PR-11).
     - 페이지네이션은 두지 않는다(PRD 규모 범위).
+    - 요청 본문은 `Content-Type: application/json`, 최대 100kb다. JSON 파싱 오류, 크기 초과, body-parser가 거부한 그 밖의 4xx(지원하지 않는 charset·encoding 등)는 모두 400 `REQUEST_VALIDATION_FAILED`다. JSON이 아닌 본문은 빈 본문으로 보고 각 경로의 형식 검증에서 400이 된다.
+    - 정의하지 않은 요청 필드는 거부하지 않고 버린다(PR-31). 소유자·요청자 id는 요청에서 받지 않고 토큰에서만 정한다(PR-10).
+    - 경로의 id(`categoryId`, `scheduleId`, `shareRequestId`, `shareId`)가 1~15자리 양의 정수가 아니면 해당 리소스의 404(`CATEGORY_NOT_FOUND` 등)다.
+    - 일반 텍스트 입력(카테고리 이름, 일정 제목, 공유 이유, 이메일)은 앞뒤 공백을 제거한 뒤 검증하고 저장한다. 길이는 문자(코드 포인트) 단위다.
+
+    **응답 헤더**: 모든 응답에 `X-Content-Type-Options: nosniff`와 요청 id `X-Request-Id`(UUID, 로그의 `requestId`와 같음)가 붙고 `X-Powered-By`는 없다. `/auth/*` 응답(오류 포함)에는 `Cache-Control: no-store`가 붙는다.
+
+    **CORS(PR-37)**: `Origin`이 있는 요청만 허용 출처 목록(`CORS_ALLOWED_ORIGINS`)으로 검사하고 없으면 CORS 대상이 아니다. 허용되면 `Access-Control-Allow-Origin`(요청 출처 그대로)과 `Vary: Origin`을 붙이며 `Access-Control-Allow-Credentials`는 보내지 않는다.
+    허용된 preflight(`OPTIONS` + `Access-Control-Request-Method`)는 204이고 `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age: 600`을 준다. 허용되지 않은 출처는 preflight를 포함해 403 `ORIGIN_NOT_ALLOWED`이며 CORS 허용 헤더를 붙이지 않는다.
+
+    **판정 순서**: 출처(403) → 본문 파싱(400) → 인증(401, `/api/v1/auth/*`와 `/api/health` 제외) → 경로 id(404)·요청 형식(400 `REQUEST_VALIDATION_FAILED`) → 각 operation의 서비스 판정. 그래서 `/api/v1` 아래의 없는 경로는 인증 전이면 401, 인증 후에만 404 `COMMON_ROUTE_NOT_FOUND`다. 있는 경로의 지원하지 않는 메서드도 404다(405를 쓰지 않는다).
+
+    **서버 설정(PR-28)**: 운영(`NODE_ENV=production`)에서 `JWT_SECRET`이 32자 미만이면 서버가 시작하지 않는다(보안 점검 #7, 길이는 (제안)). 개발 모드(`NODE_ENV=development`)에서만 이 명세의 Swagger UI가 `/api-docs`에 열리고 다른 환경에서는 그 경로가 없다.
 
     **HTTP 상태(PR-32)**: 400 형식·규칙 위반, 401 미인증, 403 조회 범위 안 리소스의 변경 권한 없음 또는 허용되지 않은 `Origin`(PR-37, 모든 경로에 적용), 404 없음 또는 조회 범위 밖(존재를 드러내지 않음), 409 상태 충돌, 500 내부 오류(스택·SQL 미포함).
     PR-32에 정해지지 않은 거부 상황의 상태 코드는 각 operation에 "(제안) 상태 코드"로 표시했다(U-08).
 
-    **구현 상태**: `x-implemented: true`인 operation은 backend에 구현되어 통합 테스트를 통과했다(BE-01~BE-24, docs/8-plan.md 수행 결과). 0.3.0 기준 모든 operation이 구현되었다.
-    서버는 `Origin`이 있는 요청만 허용 출처 목록으로 검사하고(없으면 CORS 대상이 아니다), 정의하지 않은 요청 필드는 거부하지 않고 버린다(PR-31).
+    **구현 상태**: `x-implemented: true`인 operation은 backend에 구현되어 통합 테스트를 통과했다(BE-01~BE-24, docs/8-plan.md 수행 결과). 0.4.0 기준 모든 operation(30개)이 구현되었다.
 
-    **오류 코드 카탈로그**: 형식은 `<영역>_<사유>`(PR-21). `SCHEDULE_END_BEFORE_START`, `SHARE_REQUEST_ALREADY_PENDING`만 문서 예시이고 나머지 이름은 (제안)이다.
+    **오류 코드 카탈로그**: 형식은 `<영역>_<사유>`(PR-21). `SCHEDULE_END_BEFORE_START`, `SHARE_REQUEST_ALREADY_PENDING`만 문서 예시이고 나머지 이름은 (제안)이다. 오류 본문은 `{ "error": { "code", "message" } }`뿐이며 `message`는 개발자용이다.
 
     | 코드 | 상태 | 상황 |
     |---|---|---|
-    | REQUEST_VALIDATION_FAILED | 400 | 형식 위반(타입, 필수, 길이, 일자·시간 형식, 열거 값) |
+    | REQUEST_VALIDATION_FAILED | 400 | 형식 위반(타입, 필수, 길이, 일자·시간 형식, 일자 범위 1900-01-01~2100-12-31, 열거 값, 한 번만 줄 수 있는 쿼리 키의 반복), JSON 파싱 오류, 본문 크기 초과, body-parser의 그 밖의 4xx |
     | ORIGIN_NOT_ALLOWED | 403 | 허용 목록에 없는 `Origin`(PR-37). preflight(OPTIONS)도 같다. 허용된 preflight는 204 |
-    | COMMON_ROUTE_NOT_FOUND | 404 | 없는 경로 |
+    | COMMON_ROUTE_NOT_FOUND | 404 | 없는 경로 또는 지원하지 않는 메서드(`/api/v1` 아래는 인증 후에만) |
     | COMMON_INTERNAL_ERROR | 500 | 내부 오류. 스택, SQL, 내부 메시지를 싣지 않는다(PR-32) |
-    | AUTH_UNAUTHENTICATED | 401 | 토큰 없음, 위조, 만료, 폐기된 세션(FR-01의 3번, 5번, 7번) |
+    | AUTH_UNAUTHENTICATED | 401 | 토큰 없음, `Bearer <토큰>` 형식이 아님, 위조, 만료, 폐기된 세션(FR-01의 3번, 5번, 7번) |
     | AUTH_EMAIL_DUPLICATE | 409 | 이미 가입된 이메일(FR-01의 2번) |
     | AUTH_INVALID_CREDENTIALS | 401 | 로그인 실패. 이메일 없음과 비밀번호 불일치를 구분하지 않음(PR-30) |
     | AUTH_REFRESH_TOKEN_INVALID | 401 | 만료, 폐기, 이미 교체된 리프레시 토큰(FR-01의 7번, 9번) |
@@ -55,26 +69,26 @@ info:
     | SCHEDULE_END_BEFORE_START | 400 | 종료가 시작보다 빠름(FR-04의 4번) |
     | SCHEDULE_OCCURRENCE_TOO_LONG | 400 | 한 회차의 길이가 반복 주기보다 김(FR-18의 2번) |
     | SCHEDULE_RECURRENCE_END_INVALID | 400 | 반복 없음에 반복 종료일, 반복 종료일이 시작일자보다 빠름(U-03) |
-    | SCHEDULE_CATEGORY_INVALID | 400 | 자신의 카테고리가 아닌 categoryId |
+    | SCHEDULE_CATEGORY_INVALID | 400 | 없거나 자신의 카테고리가 아닌 categoryId |
     | SCHEDULE_RECURRENCE_CONFIRM_REQUIRED | 400 | 반복 일정 변경에 전체 적용 확인 없음(Q-03, U-09) |
     | SCHEDULE_NOT_RECURRING / SCHEDULE_RECURRING | 400 | 회차 완료를 비반복 일정에, 일반 완료를 반복 일정에 요청 |
     | SCHEDULE_NOT_OCCURRENCE | 400 | 해당 날짜가 실제 회차가 아님(회차 완료, 이동의 `fromOccurrenceStartDate`) |
     | SCHEDULE_MOVE_TIME_NOT_ALLOWED | 400 | 종일 일정을 시간(`toStartTime`)과 함께 이동. 종일 일정은 날짜만 옮긴다(BR-07, FR-12의 2번) |
-    | SHARE_REQUEST_REASON_INVALID | 400 | 이유가 비어 있거나 200자 초과(FR-13의 2번) |
+    | SHARE_REQUEST_REASON_INVALID | 400 | 이유가 없거나(생략, null) 앞뒤 공백 제거 후 비어 있거나 200자 초과(FR-13의 2번). 2000자를 넘는 입력은 형식 상한으로 `REQUEST_VALIDATION_FAILED` |
     | SHARE_REQUEST_OWNER_NOT_FOUND | 404 | 없는 이메일(FR-13의 3번) |
     | SHARE_REQUEST_SELF | 400 | 자신에게 요청(FR-13의 3번, Q-19) |
     | SHARE_REQUEST_ALREADY_PENDING | 409 | 같은 상대에게 대기 중인 요청(FR-13의 4번, Q-05) |
-    | SHARE_ALREADY_ACTIVE | 409 | 이미 그 상대의 일정을 공유받는 중(FR-13의 4번, Q-06) |
+    | SHARE_ALREADY_ACTIVE | 409 | 이미 그 상대의 일정을 공유받는 중(FR-13의 4번, Q-06). 승인 시 같은 두 사람의 공유가 이미 있을 때도 같다 |
     | SHARE_REQUEST_NOT_FOUND / SHARE_REQUEST_FORBIDDEN | 404 / 403 | 당사자가 아님(FR-14의 4번, FR-13의 6번) |
     | SHARE_REQUEST_ALREADY_PROCESSED | 409 | 이미 승인, 거절, 철회된 요청(FR-14의 4번) |
-    | SHARE_CATEGORY_REQUIRED | 400 | 승인 시 카테고리 미선택(FR-14의 1번) |
-    | SHARE_CATEGORY_INVALID | 400 | 자신의 카테고리가 아닌 categoryId |
-    | SHARE_LAST_CATEGORY | 400 | 공유의 모든 카테고리 제외. 공유 중단 안내(FR-17의 2번) |
+    | SHARE_CATEGORY_REQUIRED | 400 | 승인 시 카테고리 미선택(빈 `categoryIds`, FR-14의 1번) |
+    | SHARE_CATEGORY_INVALID | 400 | 없거나 자신의 카테고리가 아닌 categoryId |
+    | SHARE_LAST_CATEGORY | 400 | 공유의 모든 카테고리 제외(빈 `categoryIds`). 공유 중단 안내(FR-17의 2번) |
     | SHARE_NOT_FOUND / SHARE_FORBIDDEN | 404 / 403 | 공유의 당사자가 아님, 역할이 다름(FR-16의 4번, FR-17) |
     | SHARE_ALREADY_ENDED | 409 | 종료된 공유의 취소, 중단, 변경(FR-16의 3번) |
 servers:
   - url: http://localhost:3000/api/v1
-    description: 개발 서버(PR-28). 운영 주소는 미정(P-03)
+    description: 개발 서버(PR-28). 운영 주소와 배포 범위는 미정(P-03)
 security:
   - bearerAuth: []
 tags:
@@ -99,7 +113,8 @@ paths:
       description: >-
         이메일과 비밀번호로 가입한다. 가입과 '기본' 카테고리 생성은 한 트랜잭션이다(BR-03, PR-13).
         이메일은 앞뒤 공백 제거 후 소문자로 정규화해 저장한다(Q-18).
-        이미 가입된 이메일은 (제안) 상태 코드 409로 거부한다(U-08). 인증 제외(PR-10).
+        이미 가입된 이메일은 (제안) 상태 코드 409 `AUTH_EMAIL_DUPLICATE`로 거부한다(U-08). 인증 제외(PR-10).
+        형식 위반(이메일 형식·254자, 비밀번호 8자 이상·72바이트 이하)은 400 `REQUEST_VALIDATION_FAILED`.
       x-source: [FR-01, BR-01, BR-03, Q-10, NFR-04, PR-30, SC-01]
       security: []
       requestBody:
@@ -111,6 +126,8 @@ paths:
       responses:
         '201':
           description: 가입 완료. 로그인은 별도로 한다(SC-01).
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
@@ -140,6 +157,8 @@ paths:
       responses:
         '200':
           description: 로그인 성공
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthTokens' }
@@ -162,7 +181,7 @@ paths:
         이미 교체된 토큰이 오면 거부하고 그 세션을 폐기한다(FR-01의 9번).
         만료된 액세스 토큰 상태에서 호출되므로 인증 미들웨어를 적용하지 않는다(Q-15, PR-10).
         실패는 (제안) 상태 코드 401 `AUTH_REFRESH_TOKEN_INVALID`이며 클라이언트는 WF-01로 이동한다(FR-01의 7번).
-        허용되지 않은 `Origin`의 갱신 요청은 403이다(SC-17의 11번).
+        허용되지 않은 `Origin`의 갱신 요청은 403이다(SC-17의 11번). `refreshToken`이 없거나 빈 문자열이거나 512자를 넘으면 400 `REQUEST_VALIDATION_FAILED`.
       x-source: [FR-01, NFR-06, NFR-07, PR-36, PR-37, SC-02, SC-17, Q-15]
       security: []
       requestBody:
@@ -174,6 +193,8 @@ paths:
       responses:
         '200':
           description: 갱신 성공. 새로고침 후 로그인 복원에도 쓴다(FR-01의 10번).
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthTokens' }
@@ -195,7 +216,7 @@ paths:
         본문의 리프레시 토큰이 가리키는 세션만 폐기한다. 다른 기기의 세션은 유지된다(FR-01의 8번).
         폐기 후 같은 세션의 액세스 토큰은 만료 전이어도 401이다(FR-01의 5번).
         만료된 액세스 토큰으로도 요청할 수 있도록 액세스 토큰 인증에서 제외하고 본문의 리프레시 토큰으로 식별한다(Q-15, FR-01의 11번).
-        이미 폐기된 세션이어도 204로 응답한다(Q-15).
+        이미 폐기된 세션이거나 서버가 모르는 토큰이어도 204로 응답한다(Q-15). `refreshToken`이 없거나 빈 문자열이거나 512자를 넘으면 400.
       x-source: [FR-01, NFR-06, PR-36, SC-02, Q-15]
       security: []
       requestBody:
@@ -205,7 +226,10 @@ paths:
             schema: { $ref: '#/components/schemas/RefreshTokenBody' }
             example: { refreshToken: Zx9-new-opaque-refresh-token-value-0001 }
       responses:
-        '204': { description: 로그아웃 완료. 클라이언트는 보관한 토큰을 삭제한다. }
+        '204':
+          description: 로그아웃 완료. 클라이언트는 보관한 토큰을 삭제한다.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -218,7 +242,7 @@ paths:
       description: >-
         자신의 카테고리만 돌려준다. 가입 직후 '기본'이 있다(FR-01의 4번). 일정 등록의 카테고리 선택(WF-04)과
         승인 시 카테고리 선택(WF-07)에 쓴다. 다른 사용자에게는 보이지 않는다(FR-02의 3번).
-        (제안) 정렬은 '기본'이 먼저, 나머지는 생성순.
+        (제안) 정렬은 '기본'이 먼저, 나머지는 id 순(생성순).
       x-source: [FR-02, FR-01, FR-14, BR-02, BR-03]
       responses:
         '200':
@@ -238,7 +262,9 @@ paths:
       x-implemented: true
       tags: [categories]
       summary: 카테고리 추가
-      description: 자신의 카테고리와 같은 이름은 409, 다른 사용자가 쓰는 이름은 허용한다(FR-02의 2번).
+      description: >-
+        이름은 앞뒤 공백을 제거해 1~30자여야 한다(아니면 400 `REQUEST_VALIDATION_FAILED`).
+        자신의 카테고리와 같은 이름(대소문자 구분, 정확 일치)은 409 `CATEGORY_NAME_DUPLICATE`, 다른 사용자가 쓰는 이름은 허용한다(FR-02의 2번).
       x-source: [FR-02, BR-02, PR-31, D-11]
       requestBody:
         required: true
@@ -269,6 +295,7 @@ paths:
       description: >-
         새 이름은 해당 카테고리의 일정과 필터에 바로 표시된다(FR-03의 1번). '기본'의 수정은
         (제안) 상태 코드 400 `CATEGORY_DEFAULT_IMMUTABLE`로 거부한다(FR-03의 3번). 다른 사용자의 카테고리는 404(PR-32).
+        판정 순서는 경로 id(404) → 본문 형식(400 `REQUEST_VALIDATION_FAILED`) → 없음(404) → '기본'(400) → 이름 중복(409 `CATEGORY_NAME_DUPLICATE`, 자기 자신과 같은 이름은 허용)이다.
       x-source: [FR-03, BR-02, Q-08, PR-10]
       requestBody:
         required: true
@@ -314,7 +341,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
               example:
-                error: { code: CATEGORY_SHARED_LAST, message: 공유의 마지막 카테고리입니다. 공유를 중단한 뒤 삭제하세요. }
+                error: { code: CATEGORY_SHARED_LAST, message: 공유의 마지막 카테고리입니다. 공유를 중단한 뒤 삭제하세요 }
 
   /schedules:
     get:
@@ -334,7 +361,9 @@ paths:
         - $ref: '#/components/parameters/CategoryIds'
         - name: statuses
           in: query
-          description: 상태 필터(OR). 생략하면 상태 조건 없음((제안), G-05). 예 `statuses=in_progress,overdue`
+          description: >-
+            상태 필터(OR). 생략하거나 빈 값이면 상태 조건 없음((제안), G-05). 예 `statuses=in_progress,overdue`.
+            허용 값 밖이면 400. 중복 값은 하나로 본다. 키를 반복하면(`statuses=a&statuses=b`) 쉼표 목록과 같다
           style: form
           explode: false
           schema:
@@ -342,18 +371,20 @@ paths:
             items: { $ref: '#/components/schemas/ScheduleStatus' }
         - name: from
           in: query
-          description: 기간 시작일자. `to`와 함께 주거나 둘 다 생략한다((제안), 생략 시 기간 조건 없음, G-05)
-          schema: { type: string, format: date }
+          description: >-
+            기간 시작일자(1900-01-01~2100-12-31). `to`와 함께 주거나 둘 다 생략한다((제안), 생략 시 기간 조건 없음, G-05).
+            하나만 주거나 형식·범위가 틀리거나 키를 반복하면 400
+          schema: { $ref: '#/components/schemas/Date' }
         - name: to
           in: query
-          description: 기간 종료일자(포함). `from`보다 빠르면 400
-          schema: { type: string, format: date }
+          description: 기간 종료일자(포함, 1900-01-01~2100-12-31). `from`보다 빠르면 400. 키를 반복하면 400
+          schema: { $ref: '#/components/schemas/Date' }
         - name: sort
           in: query
           description: >-
             정렬 기준. `start` 시작일시 오름차순(기본), `end` 종료일시 오름차순(Q-09). 허용 목록 밖 값은 400(PR-31).
             (제안) 종일 일정은 `start` 정렬에서 그날 00:00, `end` 정렬에서 그날 24:00으로 보고, 같으면 일정 id 순이다.
-            같은 쿼리 키를 반복하면 400이다.
+            키를 반복하면 400이다.
           schema: { type: string, enum: [start, end], default: start }
       responses:
         '200':
@@ -404,6 +435,8 @@ paths:
         `categoryId`를 생략하거나 null이면 '기본'을 적용한다(FR-04의 2번). 시간은 둘 다 주거나 둘 다 null(종일)이다(FR-04의 3번).
         종료가 시작보다 빠르면 400이고 같으면 허용한다(FR-04의 4번). 반복 일정도 한 건만 저장된다(FR-18의 1번, BR-09).
         한 회차의 길이가 주기보다 길면 400(FR-18의 2번). 자신의 카테고리가 아닌 `categoryId`는 (제안) 상태 코드 400 `SCHEDULE_CATEGORY_INVALID`.
+        판정 순서는 형식(400 `REQUEST_VALIDATION_FAILED`, 일자 범위 포함) → 규칙(`SCHEDULE_TIME_PAIR_REQUIRED` → `SCHEDULE_END_BEFORE_START`
+        → `SCHEDULE_RECURRENCE_END_INVALID` → `SCHEDULE_OCCURRENCE_TOO_LONG`) → 카테고리(`SCHEDULE_CATEGORY_INVALID`)이다.
       x-source: [FR-04, FR-18, BR-03, BR-05, BR-06, BR-08, BR-09, Q-04, PR-20]
       requestBody:
         required: true
@@ -489,6 +522,9 @@ paths:
         모든 필드를 바꾼다. 소유자만 할 수 있고 공유된 일정은 403이다(FR-05의 3번). FR-04의 3~4번, FR-18의 2번 검증을 다시 적용한다(FR-05의 1번).
         완료 여부는 이 요청으로 바꾸지 않는다(완료 경로 사용). 반복 일정이면 `confirmRecurrence=true`가 있어야 반복 전체에 적용된다(Q-03, FR-18의 3번).
         시작일자나 주기가 바뀌면 그 일정의 회차 완료 기록을 모두 지우고 그 밖의 수정은 기록을 유지한다(Q-16).
+        반복 확인은 저장된 일정이 반복 일정인지로 정한다(반복 없음을 반복으로 바꾸는 수정에는 확인이 필요 없다).
+        판정 순서는 경로 id(404) → 본문 형식(400 `REQUEST_VALIDATION_FAILED`) → 범위(404) → 소유자(403) → 규칙(400, 등록과 같은 순서)
+        → 반복 확인(400 `SCHEDULE_RECURRENCE_CONFIRM_REQUIRED`) → 카테고리(400 `SCHEDULE_CATEGORY_INVALID`)이다.
       x-source: [FR-05, FR-18, FR-04, BR-04, BR-05, BR-06, BR-08, Q-03, PR-13, U-02, U-09]
       parameters:
         - $ref: '#/components/parameters/ConfirmRecurrence'
@@ -539,6 +575,7 @@ paths:
       description: >-
         소유자만 삭제할 수 있다(FR-05의 3번). 삭제하면 소유자와 공유 중인 요청자의 목록, 캘린더에서 사라진다(FR-05의 2번).
         반복 일정이면 `confirmRecurrence=true`가 있어야 하며 모든 회차와 회차 완료 기록이 함께 지워진다(Q-03, D-8).
+        판정 순서는 범위(404) → 소유자(403) → 반복 확인(400)이다.
       x-source: [FR-05, FR-18, BR-04, Q-03, D-8, U-09]
       parameters:
         - $ref: '#/components/parameters/ConfirmRecurrence'
@@ -550,7 +587,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
               example:
-                error: { code: SCHEDULE_RECURRENCE_CONFIRM_REQUIRED, message: 반복 일정은 전체 적용 확인이 필요합니다. }
+                error: { code: SCHEDULE_RECURRENCE_CONFIRM_REQUIRED, message: 반복 일정은 전체 적용 확인이 필요합니다 }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -566,6 +603,7 @@ paths:
       description: >-
         날짜와 관계없이 완료가 된다(FR-06의 2번). 소유자만 할 수 있다(FR-06의 3번, 공유된 일정은 403).
         반복 일정은 회차 완료 경로를 써야 하며 이 경로는 400 `SCHEDULE_RECURRING`이다(Q-02). 멱등이다.
+        판정 순서는 범위(404) → 소유자(403) → `SCHEDULE_RECURRING`(400)이다. 해제도 같다.
       x-source: [FR-06, ST-01, ST-03, BR-04, PR-12]
       responses:
         '200':
@@ -637,6 +675,7 @@ paths:
       description: >-
         해당 회차의 완료만 기록하며 다른 회차는 바뀌지 않는다(FR-19의 3번, Q-02). 캘린더에서 회차를 선택해 쓴다(FR-19의 5번, Q-14).
         비반복 일정은 400 `SCHEDULE_NOT_RECURRING`, 실제 회차가 아닌 날짜는 400 `SCHEDULE_NOT_OCCURRENCE`. 소유자만 할 수 있다(FR-06의 3번). 멱등이다.
+        판정 순서는 경로 id(404) → 회차 시작일자 형식·범위(400 `REQUEST_VALIDATION_FAILED`) → 범위(404) → 소유자(403) → `SCHEDULE_NOT_RECURRING` → `SCHEDULE_NOT_OCCURRENCE`이다. 해제도 같다.
       x-source: [FR-19, FR-06, ST-04, Q-02, Q-14, BR-04]
       responses:
         '200':
@@ -684,8 +723,11 @@ paths:
         공유된 일정은 403(FR-12의 3번). 실패하면 클라이언트는 원래 위치로 되돌린다(FR-12의 4번).
         (제안) 경로 이름 `move`는 PR-20의 상태 전이 동사 목록 밖이다(6절 상태 전이가 아님).
         (제안) 반복 일정은 반복 종료일도 같은 일수만큼 옮기고, 회차 완료 기록도 같은 일수만큼 옮기되 새 회차가 아닌 날짜(말일 보정)는 버린다(Q-16).
-        비반복 일정의 `fromOccurrenceStartDate`는 생략하거나 시작일자와 같아야 한다. 종일 일정에 `toStartTime`을 주면 400 `SCHEDULE_MOVE_TIME_NOT_ALLOWED`.
-        판정 순서는 범위(404) → 소유자(403) → 회차 검증(400) → 규칙(400) → 반복 확인(400)이다.
+        비반복 일정의 `fromOccurrenceStartDate`는 생략(null)하거나 시작일자와 같아야 한다. 반복 일정에서 생략하면 첫 회차(시작일자)로 본다.
+        종일 일정에 `toStartTime`을 주면 400 `SCHEDULE_MOVE_TIME_NOT_ALLOWED`.
+        판정 순서는 경로 id(404) → 본문 형식(400 `REQUEST_VALIDATION_FAILED`, 일자 범위 포함) → 범위(404) → 소유자(403)
+        → 회차 검증(400 `SCHEDULE_NOT_OCCURRENCE`) → 종일 일정의 시간 이동(400 `SCHEDULE_MOVE_TIME_NOT_ALLOWED`) → 규칙(400) → 반복 확인(400)이다.
+        일자 범위(1900-01-01~2100-12-31)는 요청 값(`toStartDate`, `fromOccurrenceStartDate`)에 적용하며, 이동 결과로 계산된 종료일자·시작일자·반복 종료일은 범위 검사를 하지 않는다.
       x-source: [FR-12, FR-18, BR-04, BR-07, Q-03, PR-13, U-02, U-09]
       parameters:
         - $ref: '#/components/parameters/ConfirmRecurrence'
@@ -737,13 +779,15 @@ paths:
         - name: from
           in: query
           required: true
-          description: 보기 범위 시작일자
-          schema: { type: string, format: date }
+          description: 보기 범위 시작일자(1900-01-01~2100-12-31). 없거나 형식·범위가 틀리거나 키를 반복하면 400
+          schema: { $ref: '#/components/schemas/Date' }
         - name: to
           in: query
           required: true
-          description: 보기 범위 종료일자(포함). `from`보다 빠르면 400. (제안) `from`~`to`가 366일을 넘으면 400
-          schema: { type: string, format: date }
+          description: >-
+            보기 범위 종료일자(포함, 1900-01-01~2100-12-31). `from`보다 빠르면 400. (제안) `from`~`to`가 366일(양 끝 포함)을 넘으면 400.
+            키를 반복하면 400
+          schema: { $ref: '#/components/schemas/Date' }
         - $ref: '#/components/parameters/OwnerIds'
         - $ref: '#/components/parameters/CategoryIds'
       responses:
@@ -792,7 +836,8 @@ paths:
       description: >-
         자신과 자신에게 공유 중인 소유자별로 조회 가능한 카테고리를 돌려준다(PR-11). 목록·캘린더의 사용자·카테고리 선택 패널에 쓴다(WF 3.2).
         공유받는 소유자 아래에는 승인된 카테고리만 담고 승인되지 않은 카테고리의 이름은 응답에 없다(FR-15의 1번).
-        같은 이름의 카테고리도 소유자별로 구분된다(VR-02). 종료된 공유의 소유자는 나오지 않는다(SH-01). 자신이 첫 항목이다(제안).
+        같은 이름의 카테고리도 소유자별로 구분된다(VR-02). 종료된 공유의 소유자는 나오지 않는다(SH-01).
+        (제안) 자신이 첫 항목이고 나머지 소유자는 이메일 순이다. 소유자 안의 카테고리는 '기본'이 먼저, 나머지는 id 순이다.
       x-source: [FR-07, FR-09, FR-15, VR-01, VR-02, VR-03, BR-12, SH-01, PR-11]
       responses:
         '200':
@@ -824,13 +869,13 @@ paths:
       description: >-
         `role=sent`는 내가 보낸 요청을 모든 상태로 돌려준다. 거절된 사실을 확인할 수 있다(FR-14의 3번). 철회한 요청도 "철회됨"으로 남는다(WF-06 제안).
         `role=received`는 나에게 온 대기(`pending`) 요청만 돌려준다. 처리하거나 철회된 요청은 나오지 않는다(FR-13의 6번, WF-07).
-        (제안) 최근 요청이 먼저 온다.
+        (제안) 최근 요청이 먼저 온다(`createdAt` 내림차순, 같으면 id 내림차순).
       x-source: [FR-13, FR-14, Q-05, Q-13]
       parameters:
         - name: role
           in: query
           required: true
-          description: '`sent` 보낸 요청, `received` 받은 요청'
+          description: '`sent` 보낸 요청, `received` 받은 요청. 없거나 다른 값이거나 키를 반복하면 400'
           schema: { type: string, enum: [sent, received] }
       responses:
         '200':
@@ -846,11 +891,13 @@ paths:
                   owner: { id: 2, email: b@x.com }
                   reason: 일정 확인이 필요합니다
                   status: pending
+                  createdAt: '2026-12-16T02:00:00.000Z'
                 - id: 300
                   requester: { id: 1, email: a@x.com }
                   owner: { id: 3, email: c@x.com }
                   reason: 팀 일정 공유 부탁드립니다
                   status: rejected
+                  createdAt: '2026-12-15T09:30:00.000Z'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -866,6 +913,9 @@ paths:
         같은 상대에게 대기 중인 요청이 있으면 409 `SHARE_REQUEST_ALREADY_PENDING`(Q-05, PR-32).
         이미 그 상대의 일정을 공유받는 중이면 (제안) 상태 코드 409 `SHARE_ALREADY_ACTIVE`(Q-06).
         거절, 철회, 종료 뒤에는 다시 요청할 수 있다(FR-13의 5~6번, SH-02).
+        `ownerEmail`은 앞뒤 공백 제거와 소문자 정규화 뒤 형식(254자 이하)을 검사한다(Q-18). 이유는 앞뒤 공백을 제거해 저장한다.
+        판정 순서는 형식(400 `REQUEST_VALIDATION_FAILED`) → 이유(400 `SHARE_REQUEST_REASON_INVALID`) → 상대 없음(404) → 자기 자신(400)
+        → 대기 요청(409 `SHARE_REQUEST_ALREADY_PENDING`) → 공유 중(409 `SHARE_ALREADY_ACTIVE`)이다.
       x-source: [FR-13, BR-10, SH-02, SH-03, Q-05, Q-06, Q-10, Q-13, Q-19, U-08]
       requestBody:
         required: true
@@ -885,6 +935,7 @@ paths:
                 owner: { id: 2, email: b@x.com }
                 reason: 일정 확인이 필요합니다
                 status: pending
+                createdAt: '2026-12-16T02:00:00.000Z'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -905,6 +956,10 @@ paths:
         카테고리 미선택은 400 `SHARE_CATEGORY_REQUIRED`(6번 문서 5.6.2절), 자신의 것이 아닌 카테고리는 (제안) 상태 코드 400 `SHARE_CATEGORY_INVALID`.
         이미 처리(승인, 거절, 철회)된 요청은 409(FR-14의 4번, PR-32).
         제3자는 (제안) 상태 코드 404, 요청자 본인의 승인은 (제안) 상태 코드 403이다(SC-17의 6번, U-08).
+        `categoryIds`의 중복은 하나로 합친다. 같은 두 사람의 공유가 이미 있으면 (제안) 상태 코드 409 `SHARE_ALREADY_ACTIVE`.
+        판정 순서는 경로 id(404) → 본문 형식(400 `REQUEST_VALIDATION_FAILED`) → 당사자 아님(404 `SHARE_REQUEST_NOT_FOUND`)
+        → 요청자(403 `SHARE_REQUEST_FORBIDDEN`) → 이미 처리됨(409 `SHARE_REQUEST_ALREADY_PROCESSED`) → 빈 목록(400 `SHARE_CATEGORY_REQUIRED`)
+        → 자신의 것이 아닌 카테고리(400 `SHARE_CATEGORY_INVALID`) → 공유 중(409 `SHARE_ALREADY_ACTIVE`)이다.
       x-source: [FR-14, BR-11, Q-05, Q-07, SH-03, PR-13, SC-17, U-08]
       requestBody:
         required: true
@@ -924,6 +979,7 @@ paths:
                 requester: { id: 1, email: a@x.com }
                 owner: { id: 2, email: b@x.com }
                 status: active
+                createdAt: '2026-12-16T03:00:00.000Z'
                 categories:
                   - { id: 20, name: 기본, isDefault: true }
                   - { id: 21, name: 업무, isDefault: false }
@@ -957,6 +1013,7 @@ paths:
                 owner: { id: 2, email: b@x.com }
                 reason: 일정 확인이 필요합니다
                 status: rejected
+                createdAt: '2026-12-16T02:00:00.000Z'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -986,6 +1043,7 @@ paths:
                 owner: { id: 2, email: b@x.com }
                 reason: 일정 확인이 필요합니다
                 status: withdrawn
+                createdAt: '2026-12-16T02:00:00.000Z'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1001,12 +1059,13 @@ paths:
         공유 중(`active`)인 공유만 돌려준다. 종료된 공유는 나오지 않는다(WF-08).
         `role=owner`는 내가 공유 중인 공유(이 사람들이 내 일정을 봄), `role=requester`는 내가 공유받는 공유다.
         요청자에게는 승인된 카테고리만 보인다(FR-15의 1번). 공유는 단방향이다(FR-15의 4번).
+        (제안) 최근 공유가 먼저 온다(`createdAt` 내림차순, 같으면 id 내림차순). 공유 안의 카테고리는 '기본'이 먼저, 나머지는 id 순이다.
       x-source: [FR-15, FR-16, FR-17, BR-12, SH-01]
       parameters:
         - name: role
           in: query
           required: true
-          description: '`owner` 내가 공유 중, `requester` 공유받는 중'
+          description: '`owner` 내가 공유 중, `requester` 공유받는 중. 없거나 다른 값이거나 키를 반복하면 400'
           schema: { type: string, enum: [owner, requester] }
       responses:
         '200':
@@ -1022,6 +1081,7 @@ paths:
                   requester: { id: 1, email: a@x.com }
                   owner: { id: 2, email: b@x.com }
                   status: active
+                  createdAt: '2026-12-16T03:00:00.000Z'
                   categories:
                     - { id: 20, name: 기본, isDefault: true }
                     - { id: 21, name: 업무, isDefault: false }
@@ -1054,6 +1114,7 @@ paths:
                 requester: { id: 1, email: a@x.com }
                 owner: { id: 2, email: b@x.com }
                 status: ended
+                createdAt: '2026-12-16T03:00:00.000Z'
                 categories: []
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1084,6 +1145,7 @@ paths:
                 requester: { id: 1, email: a@x.com }
                 owner: { id: 2, email: b@x.com }
                 status: ended
+                createdAt: '2026-12-16T03:00:00.000Z'
                 categories: []
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1102,7 +1164,9 @@ paths:
         소유자가 공유 카테고리 전체를 보낸 목록으로 바꾼다. 추가와 제외를 한 번에 처리하며 요청자의 다음 조회부터 반영된다(FR-17의 1번, Q-06).
         빈 목록(마지막 카테고리 제외)은 400 `SHARE_LAST_CATEGORY`이며 공유 중단을 안내한다(FR-17의 2번, 6번 문서 5.7절).
         자신의 것이 아닌 카테고리는 (제안) 상태 코드 400. 종료된 공유는 (제안) 상태 코드 409.
-        요청자의 호출은 (제안) 상태 코드 403, 제3자는 (제안) 상태 코드 404(PR-10, PR-25, U-08).
+        요청자의 호출은 (제안) 상태 코드 403, 제3자는 (제안) 상태 코드 404(PR-10, PR-25, U-08). `categoryIds`의 중복은 하나로 합친다.
+        판정 순서는 경로 id(404) → 본문 형식(400 `REQUEST_VALIDATION_FAILED`) → 당사자 아님(404 `SHARE_NOT_FOUND`) → 요청자(403 `SHARE_FORBIDDEN`)
+        → 종료됨(409 `SHARE_ALREADY_ENDED`) → 빈 목록(400 `SHARE_LAST_CATEGORY`) → 자신의 것이 아닌 카테고리(400 `SHARE_CATEGORY_INVALID`)이다.
       x-source: [FR-17, BR-11, Q-06, Q-12, SH-03, PR-13, PR-25, U-08]
       requestBody:
         required: true
@@ -1122,6 +1186,7 @@ paths:
                 requester: { id: 1, email: a@x.com }
                 owner: { id: 2, email: b@x.com }
                 status: active
+                createdAt: '2026-12-16T03:00:00.000Z'
                 categories:
                   - { id: 21, name: 업무, isDefault: false }
                   - { id: 22, name: 개인, isDefault: false }
@@ -1142,8 +1207,10 @@ paths:
       summary: 헬스 체크
       description: >-
         인증 없이 프로세스, DB, 환경 변수 `EXTERNAL_HEALTH_CHECKS`로 설정한 외부 API의 상태를 반환한다(PR-35, PR-10).
-        하나라도 `down`이면 503이다. 외부 API는 응답 상태 코드가 5xx가 아니면 `up`이고 항목마다 3초 안에 응답해야 한다.
-        오류 내용과 외부 API 주소는 응답에 싣지 않는다(로그에만 남긴다).
+        하나라도 `down`이면 503이다. 항목은 병렬로 확인하며 항목마다 3초 안에 끝나야 한다(넘으면 `down`).
+        DB는 풀에서 연결을 얻어 `SELECT 1`을 실행한다. 외부 API는 `GET`으로 호출하고 리다이렉트를 따라가지 않으며 응답 상태 코드가 5xx가 아니면 `up`이다(3xx, 4xx도 `up`).
+        오류 내용과 외부 API 주소는 응답에 싣지 않는다(로그에만 남긴다). `down` 항목에는 `status`와 `latencyMs`만 있다.
+        `GET` 외의 메서드는 404 `COMMON_ROUTE_NOT_FOUND`다.
       x-source: [PR-35, PR-10]
       security: []
       responses:
@@ -1166,7 +1233,7 @@ paths:
                 status: degraded
                 timestamp: '2026-12-16T03:00:00.000Z'
                 uptimeSeconds: 120
-                checks: { database: { status: down, latencyMs: 3000 } }
+                checks: { database: { status: down, latencyMs: 3000.42 } }
         '403': { $ref: '#/components/responses/Forbidden' }
 
 components:
@@ -1178,40 +1245,51 @@ components:
       description: >-
         JWT 액세스 토큰(HS256). 클레임은 sub, sid, iat, exp뿐이다. 서버는 sid 세션의 유효 여부를 DB에서 확인해
         로그아웃한 세션의 토큰을 즉시 거부한다(NFR-06, PR-36). 쿠키는 쓰지 않는다.
+        운영(`NODE_ENV=production`)에서는 서명 키 `JWT_SECRET`이 32자 이상이어야 서버가 시작한다(보안 점검 #7, (제안)).
+
+  headers:
+    NoStore:
+      description: '`/auth/*`의 모든 응답(오류 포함)은 토큰을 저장하지 않도록 `no-store`다(보안 점검 #10)'
+      schema: { type: string, enum: [no-store] }
 
   parameters:
     CategoryId:
       name: categoryId
       in: path
       required: true
-      schema: { type: integer, format: int64 }
+      description: 카테고리 id. 1~15자리 양의 정수가 아니면 404 `CATEGORY_NOT_FOUND`
+      schema: { type: integer, format: int64, minimum: 1 }
     ScheduleId:
       name: scheduleId
       in: path
       required: true
-      schema: { type: integer, format: int64 }
+      description: 일정 id. 1~15자리 양의 정수가 아니면 404 `SCHEDULE_NOT_FOUND`
+      schema: { type: integer, format: int64, minimum: 1 }
     ShareRequestId:
       name: shareRequestId
       in: path
       required: true
-      schema: { type: integer, format: int64 }
+      description: 공유 요청 id. 1~15자리 양의 정수가 아니면 404 `SHARE_REQUEST_NOT_FOUND`
+      schema: { type: integer, format: int64, minimum: 1 }
     ShareId:
       name: shareId
       in: path
       required: true
-      schema: { type: integer, format: int64 }
+      description: 공유 id. 1~15자리 양의 정수가 아니면 404 `SHARE_NOT_FOUND`
+      schema: { type: integer, format: int64, minimum: 1 }
     OccurrenceStartDate:
       name: occurrenceStartDate
       in: path
       required: true
-      description: 회차의 시작일자(말일 보정 후 값, D-3)
-      schema: { type: string, format: date }
+      description: 회차의 시작일자(말일 보정 후 값, D-3). 형식이 틀리거나 1900-01-01~2100-12-31 밖이면 400 `REQUEST_VALIDATION_FAILED`
+      schema: { $ref: '#/components/schemas/Date' }
     ConfirmRecurrence:
       name: confirmRecurrence
       in: query
       description: >-
         (제안) 반복 일정 전체 적용 확인(Q-03, WF-09). 대상이 반복 일정인데 true가 아니면 400
         `SCHEDULE_RECURRENCE_CONFIRM_REQUIRED`이며 아무것도 바뀌지 않는다. 비반복 일정에서는 무시한다.
+        정확히 문자열 `true`일 때만 확인으로 보고 그 밖의 값(`1`, `TRUE`, 키 반복 등)은 false다.
         확인 값을 싣는 방식은 미결이다(U-09).
       schema: { type: boolean, default: false }
     OwnerIds:
@@ -1220,6 +1298,7 @@ components:
       description: >-
         선택한 사용자 id(자신 포함, VR-01). 예 `ownerIds=1,2`. 조회 범위와의 교집합만 적용하고 범위 밖 id는 조용히 빠진다(PR-11).
         (제안) 생략하면 조회 범위의 모든 사용자(처음에는 모두 선택, VR-03), 빈 값(`ownerIds=`)이면 결과 없음(FR-07의 3번).
+        각 값은 1~15자리 양의 정수여야 하며 아니면 400. 키를 반복하면 쉼표 목록과 같다.
       style: form
       explode: false
       schema:
@@ -1232,6 +1311,7 @@ components:
         선택한 카테고리 id(소유자별로 구분, VR-02). 예 `categoryIds=10,11,21`. 사용자 선택과 AND로 결합한다.
         범위 밖 id(승인되지 않은 카테고리 포함)는 조용히 빠진다(PR-11, FR-15의 1번).
         (제안) 생략하면 조회 범위의 모든 카테고리, 빈 값(`categoryIds=`)이면 결과 없음(FR-07의 3번).
+        각 값은 1~15자리 양의 정수여야 하며 아니면 400. 키를 반복하면 쉼표 목록과 같다.
       style: form
       explode: false
       schema:
@@ -1246,7 +1326,9 @@ components:
     Date:
       type: string
       format: date
-      description: 일자 YYYY-MM-DD(PR-20)
+      description: >-
+        일자 YYYY-MM-DD(PR-20). 요청 값은 실제 있는 날짜이고 1900-01-01~2100-12-31 범위여야 하며 아니면 400
+        `REQUEST_VALIDATION_FAILED`다(BR-05 (제안))
       example: '2026-12-16'
     NullableTime:
       type: string
@@ -1279,24 +1361,16 @@ components:
             message:
               type: string
               description: 개발자용 설명. 화면 문구로 쓰지 않는다(PR-03)
-            details:
-              type: array
-              description: (제안) 필드별 형식 오류. 문서에 없는 선택 필드다
-              items:
-                type: object
-                properties:
-                  field: { type: string, example: endTime }
-                  code: { type: string, example: SCHEDULE_TIME_PAIR_REQUIRED }
 
     Credentials:
       type: object
       required: [email, password]
-      additionalProperties: false
       properties:
         email:
           type: string
           format: email
-          description: 로그인 식별자(Q-10). 소문자 정규화(Q-18)
+          maxLength: 254
+          description: 로그인 식별자(Q-10). 앞뒤 공백 제거 후 소문자로 정규화하고(Q-18) `로컬@도메인.최상위` 형식, 254자 이하여야 한다
         password:
           type: string
           format: password
@@ -1323,9 +1397,8 @@ components:
     RefreshTokenBody:
       type: object
       required: [refreshToken]
-      additionalProperties: false
       properties:
-        refreshToken: { type: string }
+        refreshToken: { type: string, minLength: 1, maxLength: 512 }
 
     Category:
       type: object
@@ -1337,13 +1410,12 @@ components:
     CategoryInput:
       type: object
       required: [name]
-      additionalProperties: false
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 30
-          description: 1~30자(상한은 7-schema.sql의 제안 값, PR-31)
+          description: 앞뒤 공백 제거 후 1~30자(상한은 7-schema.sql의 제안 값, PR-31). 제거한 값으로 저장한다
 
     ScheduleFields:
       type: object
@@ -1353,13 +1425,13 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          description: 제목 1~100자(상한은 7-schema.sql의 제안 값)
+          description: 제목. 앞뒤 공백 제거 후 1~100자(상한은 7-schema.sql의 제안 값). 제거한 값으로 저장한다
         startDate:
           allOf: [{ $ref: '#/components/schemas/Date' }]
-          description: 시작일자. 반복 일정은 첫 회차의 시작(BR-08)
+          description: 시작일자(1900-01-01~2100-12-31). 반복 일정은 첫 회차의 시작(BR-08)
         endDate:
           allOf: [{ $ref: '#/components/schemas/Date' }]
-          description: 종료일자. 시작보다 빠를 수 없다(BR-06)
+          description: 종료일자(1900-01-01~2100-12-31). 시작보다 빠를 수 없다(BR-06)
         startTime: { $ref: '#/components/schemas/NullableTime' }
         endTime: { $ref: '#/components/schemas/NullableTime' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }
@@ -1367,10 +1439,12 @@ components:
           type: string
           format: date
           nullable: true
-          description: 반복 종료일(선택, null이면 무기한, Q-04). 반복 없음이면 null이어야 한다. 시작일자보다 빠른 값의 거부와 당일 회차 포함 여부는 미결(U-03)
+          description: >-
+            반복 종료일(선택, null이면 무기한, Q-04, 1900-01-01~2100-12-31). 반복 없음에 값이 있거나 시작일자보다 빠르면
+            400 `SCHEDULE_RECURRENCE_END_INVALID`. 종료일 당일에 시작하는 회차는 포함한다(Q-17)
     ScheduleInput:
       description: >-
-        일정 등록과 수정 요청. 생략한 startTime, endTime, recurrenceEndDate는 null, recurrence는 none으로 본다.
+        일정 등록과 수정 요청. 생략한 startTime, endTime, recurrenceEndDate는 null, 생략하거나 null인 recurrence는 none으로 본다.
         소유자는 인증 정보에서만 정하고 정의하지 않은 필드는 버린다(PR-10, PR-31)
       allOf:
         - $ref: '#/components/schemas/ScheduleFields'
@@ -1380,7 +1454,10 @@ components:
               type: integer
               format: int64
               nullable: true
-              description: 자신의 카테고리 id. 생략하거나 null이면 '기본'(BR-03, FR-04의 2번)
+              minimum: 1
+              description: >-
+                자신의 카테고리 id. 생략하거나 null이면 '기본'(BR-03, FR-04의 2번). 양의 정수(JSON 숫자)가 아니면 400 `REQUEST_VALIDATION_FAILED`,
+                없거나 자신의 것이 아니면 400 `SCHEDULE_CATEGORY_INVALID`
     Schedule:
       description: 일정 응답. 반복 일정도 한 건이다(BR-09, VR-07)
       allOf:
@@ -1402,7 +1479,9 @@ components:
               description: 서버 계산 상태. 반복 일정은 가장 최근에 시작된 회차(없으면 첫 회차) 기준(Q-02, PR-12)
             hasOverdueOccurrence:
               type: boolean
-              description: 반복 일정에 지난 미완료 회차가 있는지. true이면 overdue 필터에도 나온다(Q-02). 비반복 일정은 false
+              description: >-
+                반복 일정에 끝난(종료일자가 오늘보다 앞선) 미완료 회차가 있는지. true이면 overdue 필터에도 나온다(Q-02).
+                비반복 일정은 기한이 지났어도 항상 false다(기한 경과는 `status`로 나타난다)
     Occurrence:
       type: object
       description: 캘린더의 회차 항목. 회차는 저장된 일정이 아니다(BR-09, PR-17)
@@ -1437,18 +1516,24 @@ components:
     ScheduleMove:
       type: object
       required: [toStartDate]
-      additionalProperties: false
       properties:
         fromOccurrenceStartDate:
-          allOf: [{ $ref: '#/components/schemas/Date' }]
-          description: 끌어 온 회차의 시작일자. 반복 일정은 필수이고 실제 회차여야 한다. 비반복 일정은 생략(일정의 시작일자로 간주)
+          type: string
+          format: date
+          nullable: true
+          description: >-
+            끌어 온 회차의 시작일자(1900-01-01~2100-12-31). 반복 일정은 실제 회차여야 하며 생략(null)하면 첫 회차(시작일자)로 본다.
+            비반복 일정은 생략하거나 시작일자와 같아야 한다. 아니면 400 `SCHEDULE_NOT_OCCURRENCE`
         toStartDate:
           allOf: [{ $ref: '#/components/schemas/Date' }]
-          description: 놓은 지점의 시작일자
+          description: 놓은 지점의 시작일자(1900-01-01~2100-12-31)
         toStartTime:
           type: string
+          nullable: true
           pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-          description: 주뷰·일뷰에서 놓은 시작시간(시간이 있는 일정만). 생략하면 시간 유지(월뷰). (제안) 종일 일정에 주면 400
+          description: >-
+            주뷰·일뷰에서 놓은 시작시간(시간이 있는 일정만). 생략하거나 null이면 시간 유지(월뷰).
+            (제안) 종일 일정에 주면 400 `SCHEDULE_MOVE_TIME_NOT_ALLOWED`
 
     VisibleOwner:
       type: object
@@ -1466,41 +1551,44 @@ components:
     ShareRequestInput:
       type: object
       required: [ownerEmail, reason]
-      additionalProperties: false
       properties:
         ownerEmail:
           type: string
           format: email
-          description: 상대(소유자)의 이메일. 정확히 일치해야 한다(Q-10)
+          maxLength: 254
+          description: 상대(소유자)의 이메일. 앞뒤 공백 제거와 소문자 정규화 뒤 정확히 일치해야 한다(Q-10, Q-18). 형식 위반은 400 `REQUEST_VALIDATION_FAILED`
         reason:
           type: string
           minLength: 1
           maxLength: 200
-          description: 요청 이유 1~200자(BR-10)
+          description: >-
+            요청 이유. 앞뒤 공백 제거 후 1~200자(BR-10). 생략·null·공백뿐·200자 초과는 400 `SHARE_REQUEST_REASON_INVALID`이고,
+            문자열이 아니거나 2000자를 넘으면 형식 위반 400 `REQUEST_VALIDATION_FAILED`다
     ShareRequest:
       type: object
-      required: [id, requester, owner, reason, status]
+      required: [id, requester, owner, reason, status, createdAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         requester: { $ref: '#/components/schemas/User' }
         owner: { $ref: '#/components/schemas/User' }
         reason: { type: string, maxLength: 200 }
         status: { $ref: '#/components/schemas/ShareRequestStatus' }
-        createdAt: { type: string, format: date-time, description: (제안) 요청 시각. 목록은 최근 요청이 먼저다 }
+        createdAt: { type: string, format: date-time, description: (제안) 요청 시각(UTC ISO 8601). 목록은 최근 요청이 먼저다 }
     ShareCategoriesInput:
       type: object
       required: [categoryIds]
-      additionalProperties: false
       properties:
         categoryIds:
           type: array
-          minItems: 1
-          uniqueItems: true
-          description: 공유할 자신의 카테고리 id. 하나 이상, '기본' 포함 가능(BR-11)
-          items: { type: integer, format: int64 }
+          maxItems: 1000
+          description: >-
+            공유할 자신의 카테고리 id. 하나 이상, '기본' 포함 가능(BR-11). 중복은 하나로 합친다.
+            배열이 아니거나 1000개를 넘거나 양의 정수가 아닌 값이 있으면 400 `REQUEST_VALIDATION_FAILED`.
+            빈 배열은 승인에서 400 `SHARE_CATEGORY_REQUIRED`, 공유 카테고리 변경에서 400 `SHARE_LAST_CATEGORY`
+          items: { type: integer, format: int64, minimum: 1 }
     Share:
       type: object
-      required: [id, shareRequestId, requester, owner, status, categories]
+      required: [id, shareRequestId, requester, owner, status, categories, createdAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         shareRequestId: { $ref: '#/components/schemas/Id' }
@@ -1510,7 +1598,7 @@ components:
           type: string
           enum: [active, ended]
           description: 공유 상태(공유 중, 공유 종료, PR-17)
-        createdAt: { type: string, format: date-time, description: (제안) 공유 시작(승인) 시각 }
+        createdAt: { type: string, format: date-time, description: (제안) 공유 시작(승인) 시각(UTC ISO 8601). 종료 시각은 응답에 없다 }
         categories:
           type: array
           description: 공유 카테고리. 종료된 공유는 빈 배열(D-6)
@@ -1519,27 +1607,30 @@ components:
       type: object
       required: [status, timestamp, uptimeSeconds, checks]
       properties:
-        status: { type: string, enum: [ok, degraded] }
-        timestamp: { type: string, format: date-time }
-        uptimeSeconds: { type: integer }
+        status: { type: string, enum: [ok, degraded], description: '모든 항목이 `up`이면 `ok`(200), 아니면 `degraded`(503)' }
+        timestamp: { type: string, format: date-time, description: 응답 시각(UTC ISO 8601) }
+        uptimeSeconds: { type: integer, description: 프로세스 가동 시간(초, 반올림) }
         checks:
           type: object
-          description: 확인 대상별 결과. `database`는 항상 있고 나머지는 `EXTERNAL_HEALTH_CHECKS`의 이름이다(PR-35)
+          description: >-
+            확인 대상별 결과. `database`는 항상 있고 나머지 키는 `EXTERNAL_HEALTH_CHECKS`(`이름=URL` 쉼표 목록)의 이름이다(PR-35).
+            지연 시간은 ms 단위이며 소수 둘째 자리까지 반올림한다
           additionalProperties:
             type: object
             required: [status, latencyMs]
             properties:
               status: { type: string, enum: [up, down] }
               latencyMs: { type: number, description: 확인 전체에 걸린 시간(ms) }
-              acquireMs: { type: number, description: '`database`만. DB 연결을 풀에서 얻는 데 걸린 시간(ms). 새 연결이면 TCP·인증 시간을 포함한다' }
-              queryMs: { type: number, description: '`database`만. `SELECT 1` 왕복 시간(ms). API 서버와 DB 서버 사이의 통신 지연' }
+              acquireMs: { type: number, description: '`database`가 `up`일 때만. DB 연결을 풀에서 얻는 데 걸린 시간(ms). 새 연결이면 TCP·인증 시간을 포함한다' }
+              queryMs: { type: number, description: '`database`가 `up`일 때만. `SELECT 1` 왕복 시간(ms). API 서버와 DB 서버 사이의 통신 지연' }
               pool:
                 type: object
-                description: '`database`만. 커넥션 풀 상태'
+                description: '`database`가 `up`일 때만. 커넥션 풀 상태(확인에 쓴 연결을 돌려주기 전 값)'
+                required: [total, idle, waiting]
                 properties:
-                  total: { type: integer }
-                  idle: { type: integer }
-                  waiting: { type: integer }
+                  total: { type: integer, description: 풀의 전체 연결 수 }
+                  idle: { type: integer, description: 유휴 연결 수 }
+                  waiting: { type: integer, description: 연결을 기다리는 요청 수 }
 
   responses:
     BadRequest:
@@ -1550,33 +1641,34 @@ components:
           example:
             error:
               code: SCHEDULE_TIME_PAIR_REQUIRED
-              message: 시작시간과 종료시간은 둘 다 입력하거나 둘 다 비워야 합니다.
-              details: [{ field: endTime, code: SCHEDULE_TIME_PAIR_REQUIRED }]
+              message: 시작시간과 종료시간은 둘 다 입력하거나 둘 다 비워야 합니다
     Unauthorized:
       description: 미인증. 토큰 없음, 위조, 만료, 폐기된 세션(FR-01의 3번, 5번, 7번). auth 경로에서는 로그인 실패, 갱신 실패((제안) 상태 코드)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
           example:
-            error: { code: AUTH_UNAUTHENTICATED, message: 인증이 필요합니다. }
+            error: { code: AUTH_UNAUTHENTICATED, message: 인증이 필요합니다 }
     Forbidden:
-      description: 조회 범위 안 리소스의 변경 권한 없음(FR-05의 3번 등) 또는 허용되지 않은 Origin(PR-37, CORS 허용 헤더 없음)
+      description: >-
+        조회 범위 안 리소스의 변경 권한 없음(FR-05의 3번 등) 또는 허용되지 않은 Origin(PR-37, 403 `ORIGIN_NOT_ALLOWED`, CORS 허용 헤더 없음).
+        인증 없는 경로에서는 `ORIGIN_NOT_ALLOWED`뿐이다
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
           example:
-            error: { code: SCHEDULE_FORBIDDEN, message: 공유된 일정은 소유자만 변경할 수 있습니다. }
+            error: { code: SCHEDULE_FORBIDDEN, message: 소유자만 수정할 수 있습니다 }
     NotFound:
       description: 없음 또는 조회 범위 밖. 존재를 드러내지 않는다(FR-05의 4번, PR-32)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
           example:
-            error: { code: SCHEDULE_NOT_FOUND, message: 일정을 찾을 수 없습니다. }
+            error: { code: SCHEDULE_NOT_FOUND, message: 일정을 찾을 수 없습니다 }
     Conflict:
       description: 상태 충돌(BR-02 이름 중복, Q-05 대기 요청, FR-14의 4번 이미 처리됨 등, PR-32)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
           example:
-            error: { code: SHARE_REQUEST_ALREADY_PENDING, message: 이 상대에게 대기 중인 요청이 있습니다. }
+            error: { code: SHARE_REQUEST_ALREADY_PENDING, message: 이 상대에게 대기 중인 요청이 있습니다 }

@@ -14,7 +14,13 @@
 | [docs/3-user-scenario.md](docs/3-user-scenario.md) | 사용자 시나리오 SC-01~SC-18: 사용자 흐름과 예외 흐름 | 동작 흐름과 테스트 시나리오를 확인할 때 |
 | [docs/4-wireframes.md](docs/4-wireframes.md) | 와이어프레임 WF-01~WF-10: 화면 구조, 데스크톱·모바일 배치, 화면 이동 | 화면을 구현할 때 |
 | [docs/5-project-principle.md](docs/5-project-principle.md) | 프로젝트 구조 설계 원칙: 레이어, 네이밍, 테스트, 보안·운영, 디렉토리 구조 | 코드를 작성하거나 파일을 놓을 위치를 정할 때 |
-| [docs/9-style-guide.md](docs/9-style-guide.md) | 스타일 가이드: 색상, 글꼴, 간격, 컴포넌트 모양(모든 수치는 제안) | 프론트엔드 화면의 시각 스타일을 구현할 때 |
+| [docs/6-arch-diagram.md](docs/6-arch-diagram.md) | 기술 아키텍처 다이어그램: 구성, 레이어·모듈 의존, 프론트엔드 구조, 라우터 조립, 주요 시퀀스 | 모듈 사이 호출 방향과 요청 흐름을 확인할 때 |
+| [docs/7-erd.md](docs/7-erd.md), [docs/7-schema.sql](docs/7-schema.sql) | ERD와 테이블 상세, 초기 스키마 SQL(실제 적용은 `backend/migrations`) | DB 구조나 제약을 확인할 때 |
+| [docs/8-plan.md](docs/8-plan.md) | 개발 계획: Task(DB, BE, FE) 목록, 진행 현황, 보안 점검 조치 | 작업 순서와 진행 상태를 확인할 때 |
+| [docs/test-checklist.md](docs/test-checklist.md) | 수동 확인 체크리스트와 FR·NFR 인수 기준 대응표 | 수동 테스트 항목을 확인할 때 |
+| [docs/9-style-guide.md](docs/9-style-guide.md) | 스타일 가이드: 색상, 글꼴, 간격, 컴포넌트 모양(수치는 제안, 구현·미구현 표시 있음) | 프론트엔드 화면의 시각 스타일을 구현할 때 |
+
+API 명세는 `backend/swagger.yaml`(OpenAPI)이며 개발 모드(`NODE_ENV=development`)에서 `/api-docs`로 볼 수 있다.
 
 ## 문서 사용 규칙
 
@@ -23,6 +29,26 @@
 - 규칙을 바꿔야 하면 코드보다 문서를 먼저 고치고, 문서의 버전과 변경 이력을 함께 갱신한다. 번호를 바꾸면 다른 문서의 참조도 맞춘다.
 - PRD의 P-01(성공 지표 기한)과 P-03의 남은 부분(배포 범위, 운영 DB, 운영 도메인)은 아직 결정되지 않았다. 임의로 정하지 않는다. 배포 대상은 Vercel이고 컨테이너(Docker)는 쓰지 않는다(P-03 일부 확정). P-02는 한국 시간(Asia/Seoul)으로 확정되었다.
 - 접근성과 페르소나별 시나리오는 사용자가 범위에서 제외했다.
+
+## 폴더 구조 요약
+
+상세는 [docs/5-project-principle.md](docs/5-project-principle.md) 6절이다.
+
+- `backend/`: `src/{common,config,db,middleware,modules/{auth,categories,schedules,shares,health},docs}`, `migrations/`, `scripts/`(마이그레이션·테스트 DB 초기화·e2e·DB 제약 검증), `tests/{rules,api,db,helpers}`, `swagger.yaml`. 모듈은 `<영역>.routes/.validator/.service/.rules/.repository`로 나눈다.
+- `frontend/`: `src/{api,components,features/{auth,schedules,categories,shares},utils,styles}`, `src/App.jsx`, `src/AppShell.jsx`, `tests/`(vitest). `hooks/`는 비어 있다.
+- `docs/`: 설계 문서. 의존 방향(서비스는 다른 모듈의 저장소만 호출, rules는 다른 모듈 import 금지, components는 api·features import 금지)은 5-project-principle.md의 PR-14, PR-15를 따른다.
+
+## 개발 명령
+
+| 위치 | 명령 | 내용 |
+|---|---|---|
+| `backend/` | `npm start` / `npm run dev` | API 서버 실행(`node src/server.js`) / 파일 변경 감시 실행. 기본 포트 3000 |
+| `backend/` | `bash scripts/migrate.sh [DB URL]` | `migrations/*.sql`을 이름순으로 적용(`DATABASE_URL`). `psql`이 PATH에 있어야 한다 |
+| `frontend/` | `npm run dev` | Vite 개발 서버(포트 5173 고정) |
+| `frontend/` | `npm run build` / `npm run preview` | 빌드(production은 `VITE_API_BASE_URL`이 `https://`여야 함) / 빌드 결과 미리보기 |
+| `frontend/` | `npm test` / `npm run test:coverage` | vitest 단위 테스트(`tests/`) / 커버리지 |
+
+환경 변수는 `backend/.env.example`, `frontend/.env.example`을 복사해 `.env`로 만들어 쓴다(커밋하지 않음). 운영(`NODE_ENV=production`)의 `JWT_SECRET`은 32자 이상이어야 한다.
 
 ## 백엔드 테스트 스크립트
 

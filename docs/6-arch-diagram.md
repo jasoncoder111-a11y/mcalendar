@@ -1,7 +1,8 @@
 # TCalendar 기술 아키텍처 다이어그램 (초안)
 
-> **버전 0.4** (최종 수정일: 2026-12-17, 승인 전). 변경 이력은 7.2절에 기록한다.
-> **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.5, [PRD](./2-prd.md) v0.13, [사용자 시나리오](./3-user-scenario.md) v0.10, [와이어프레임](./4-wireframes.md) v0.8, [구조 설계 원칙](./5-project-principle.md) v0.12. 내용이 다르면 도메인 정의서, PRD, 시나리오, 와이어프레임, 구조 설계 원칙, 이 문서 순으로 따른다.
+> **버전 0.5** (최종 수정일: 2026-12-18, 승인 전). 변경 이력은 7.2절에 기록한다.
+> **기준 문서**: [도메인 정의서](./1-domain-definition.md) v0.6, [PRD](./2-prd.md) v0.13, [사용자 시나리오](./3-user-scenario.md) v0.10, [와이어프레임](./4-wireframes.md) v0.9, [구조 설계 원칙](./5-project-principle.md) v0.13. 내용이 다르면 도메인 정의서, PRD, 시나리오, 와이어프레임, 구조 설계 원칙, 이 문서 순으로 따른다.
+> **구현 반영(2026-12-18)**: 2절(백엔드 모듈·의존), 3절(프론트엔드 구조), 4절(데이터 모델)은 실제 코드의 import와 라우터 조립(`backend/src/app.js`, `frontend/src/App.jsx`)을 확인해 맞췄다. 5절 시퀀스는 인수 기준 기준의 흐름이며 코드와 같은 동작을 그린다.
 > 규칙은 번호(NFR, FR, BR, ST, SH, VR, Q, SC, WF, PR, P)로만 참조한다. "FR-01의 5번"은 PRD 인수 기준이다. 시퀀스의 동작은 인수 기준과 같으며 새 동작을 만들지 않는다.
 > 확정된 기술은 React 19(Vite), Node.js 26 + Express, PostgreSQL 17뿐이다(NFR-02). **(제안)** 은 기준 문서에 없어 이 문서가 제안하는 내용이다. 배포 대상은 Vercel, 컨테이너(Docker)는 쓰지 않는다고 P-03에 기록되었으나 배포 범위와 운영 도메인, 호스팅 구성은 미정이므로 이 문서의 다이어그램은 호스팅을 그리지 않는다(P-03).
 > API 엔드포인트 목록, 요청·응답 스키마, DB 테이블·컬럼 정의는 범위 밖이다. 시퀀스의 메시지는 동작 이름만 적는다.
@@ -45,13 +46,15 @@ flowchart LR
     VITE["Vite 개발 서버<br/>http://localhost:5173, strictPort"]
     EXP["Express API 서버<br/>http://localhost:3000, PORT 3000"]
     PGDEV[("PostgreSQL 17<br/>개발 DB")]
-    PGTEST[("PostgreSQL 17<br/>test 전용 DB")]
+    PGTEST[("PostgreSQL 17<br/>test 전용 DB (_test)")]
+    TESTS["테스트 러너<br/>backend: node:test, test:e2e, test:db<br/>frontend: vitest"]
   end
   BROWSER -->|"화면 로드"| VITE
   BROWSER -->|"VITE_API_BASE_URL = http://localhost:3000/api/v1"| EXP
+  BROWSER -.->|"개발 모드 전용 /api-docs (Swagger UI)"| EXP
   EXP -->|"CORS_ALLOWED_ORIGINS = http://localhost:5173"| BROWSER
   EXP --> PGDEV
-  EXP -.->|"API 통합 테스트 (PR-23)"| PGTEST
+  TESTS -.->|"createApp으로 앱 기동, TEST_DATABASE_URL만 사용 (PR-23)"| PGTEST
 ```
 
 | 환경 변수 | development | test | production | 근거 |
@@ -62,7 +65,10 @@ flowchart LR
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | 빈 목록 | 빈 목록, 배포 때 지정 | PR-28, PR-37 |
 | `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL` | `15m`, `14d` | 짧은 값으로 바꿔 테스트 | `15m`, `14d` | NFR-06, PR-36 |
 | `APP_TIMEZONE` | `Asia/Seoul` | `Asia/Seoul` | `Asia/Seoul` | P-02, PR-26 |
-| JWT 서명 키, DB 접속 정보 (변수 이름 미정) | 기본값 없음, 없으면 시작하지 않음 | 같음 | 같음 | PR-28, PR-29 |
+| `JWT_SECRET` | 기본값 없음, 없으면 시작하지 않음 | 같음 | 같음, 32자 이상 | PR-28, PR-29, PR-38 |
+| `DATABASE_URL` / `TEST_DATABASE_URL` | `DATABASE_URL` 필수 | `TEST_DATABASE_URL` 필수(이름이 `_test`로 끝남) | `DATABASE_URL`, 배포 때 지정 | PR-28, PR-34 |
+| `NODE_ENV` | `development`(기본) | `test` | `production`(빠뜨리면 development로 동작, 잔여 위험 R-04) | PR-28, PR-38 |
+| `EXTERNAL_HEALTH_CHECKS` | 빈 목록 | 빈 목록 | 배포 때 지정 | PR-35 |
 
 - 백엔드 `PORT`를 바꾸면 `VITE_API_BASE_URL`을, 프론트엔드 포트를 바꾸면 `CORS_ALLOWED_ORIGINS`를 함께 바꾼다. 환경 변수는 백엔드 `src/config`에서만 읽고 시작할 때 검증한다(PR-28).
 
@@ -73,7 +79,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph APPL ["src/server.js, src/app.js"]
-    MW["middleware<br/>request-logger, cors, authenticate, error-handler"]
+    MW["middleware<br/>request-logger, cors, authenticate, error-handler<br/>(app.js: nosniff 헤더, JSON 100kb, 개발 모드 /api-docs)"]
   end
   subgraph MODULE ["modules/영역"]
     ROUTES["영역.routes<br/>URL 연결, 인증 미들웨어 적용, 응답 변환"]
@@ -84,7 +90,7 @@ flowchart TB
   end
   subgraph INFRA ["공용"]
     DBPOOL["db/pool, db/transaction"]
-    COMMON["common/errors, clock, logger"]
+    COMMON["common/errors, clock, logger, mask"]
     CONFIG["config"]
   end
   MW -->|"app 조립, 라우터 단위 authenticate"| ROUTES
@@ -94,13 +100,27 @@ flowchart TB
   SVC --> REPO
   REPO --> DBPOOL
   SVC -->|"트랜잭션 시작과 끝"| DBPOOL
-  RULES -->|"errors만"| COMMON
   ROUTES & SVC & REPO & MW --> COMMON
-  ROUTES & SVC & REPO & MW --> CONFIG
+  SVC & MW --> CONFIG
 ```
 
-- 금지: 역방향 import, routes의 repository 직접 호출, repository 밖의 SQL, service의 `req`/`res` 접근(PR-08), rules의 DB·Express·config·현재 시각 접근(PR-09, PR-26), repository의 다른 repository 호출과 권한 판정(구조 원칙 2.1절).
-- 인증 미들웨어는 가입, 로그인, 헬스 체크를 뺀 라우터에 라우터 단위로 건다(PR-10). 미들웨어 실행 순서(request-logger, cors, 라우터와 authenticate, error-handler)는 **(제안)** 이며 5.9절에 그렸다. 오류 응답은 error-handler 한 곳에서 만든다(PR-32).
+- 금지: 역방향 import, routes의 repository 직접 호출, repository 밖의 SQL, service의 `req`/`res` 접근(PR-08), rules의 DB·Express·config·common·현재 시각 접근과 다른 모듈 import(PR-09, PR-14, PR-26), repository의 다른 repository 호출과 권한 판정(구조 원칙 2.1절). rules는 같은 모듈의 rules만 import한다(예: `schedule.rules`, `status.rules` → `recurrence.rules`). validator는 같은 모듈 rules의 상수(길이 상한, 정렬 기준, 상태 목록)를 import한다.
+- 인증 미들웨어는 가입, 로그인, 갱신, 로그아웃, 헬스 체크를 뺀 라우터에 라우터 단위로 건다(PR-10). `app.js`는 `protectedRouter` 하나에 authenticate를 걸고 모든 업무 라우터를 그 아래에 붙인다. 실행 순서는 nosniff 헤더, request-logger, cors, JSON 파서, 헬스·인증 라우터, `protectedRouter`(authenticate 후 업무 라우터), 404 처리, error-handler이며 5.9절에 그렸다. 오류 응답은 error-handler 한 곳에서 만든다(PR-32).
+
+### 2.3 라우터 조립과 인증 적용 (구현)
+
+경로는 `backend/src/app.js`의 마운트 기준이며 요청·응답 스키마와 개별 엔드포인트는 `backend/swagger.yaml`이 정한다(개발 모드 `/api-docs`).
+
+| 마운트 경로 | 라우터(모듈) | 인증 | 서비스 |
+|---|---|---|---|
+| `/api/health` | `health.routes` (health) | 없음 | `health.checks`(DB, 외부 API) |
+| `/api/v1/auth` | `auth.routes` (auth): 가입, 로그인, 갱신, 로그아웃. 응답 `Cache-Control: no-store` | 없음(갱신·로그아웃은 본문의 리프레시 토큰으로 식별) | `auth.service` |
+| `/api/v1/categories` | `category.routes` | authenticate | `category.service` |
+| `/api/v1/schedules` | `createScheduleRouter`(schedules): 목록, 등록, 단건, 수정, 삭제, 완료·해제, 회차 완료·해제, 이동 | authenticate | `schedule.service` |
+| `/api/v1/occurrences` | `createOccurrenceRouter`(schedules): 캘린더용 회차 조회 | authenticate | `schedule.service` |
+| `/api/v1/share-requests` | `createShareRequestRouter`(shares): 목록, 요청, 승인, 거절, 철회 | authenticate | `share.service` |
+| `/api/v1/shares` | `createShareRouter`(shares): 목록, 취소, 중단, 공유 카테고리 변경 | authenticate | `share.service` |
+| `/api/v1/visible-categories` | `createVisibleCategoryRouter`(shares): 필터용 조회 가능 카테고리 | authenticate | `share.service` |
 
 ### 2.2 모듈과 모듈 간 의존 (PR-14)
 
@@ -127,54 +147,60 @@ flowchart LR
     SHS --> SHRU["share.rules"]
     SHS --> SHREPO["share.repository<br/>공유 범위 함수 (PR-11)"]
   end
-  HR["modules/health/health.routes<br/>인증 없음, DB·외부 API 상태와 지연 시간"]
+  HR["modules/health/health.routes, health.checks<br/>인증 없음, DB·외부 API 상태와 지연 시간"]
   AUTHN["middleware/authenticate"]
   CS -->|"공유 여부 Q-12"| SHREPO
   SCS -->|"공유 범위 PR-11"| SHREPO
-  SHS -->|"이메일 정확 일치 Q-10"| UR
-  AS -.->|"가입 시 기본 생성 BR-03 (제안)"| CREPO
-  CS -.->|"일정을 기본으로 이동 Q-08 (제안)"| SCREPO
-  SCS -.->|"기본 카테고리 적용 BR-03 (제안)"| CREPO
-  SHS -.->|"승인 카테고리의 소유 확인 BR-11 (제안)"| CREPO
-  AUTHN -.->|"토큰 검증 (제안)"| TS
-  AUTHN -.->|"sid 세션 확인 (제안)"| SR
+  SHS -->|"이메일 정확 일치 Q-10, 소유자 잠금"| UR
+  AS -->|"가입 시 기본 생성 BR-03"| CREPO
+  CS -->|"일정을 기본으로 이동 Q-08"| SCREPO
+  SCS -->|"기본 카테고리 적용 BR-03, 카테고리 조회"| CREPO
+  SHS -->|"승인 카테고리의 소유 확인 BR-11"| CREPO
+  AUTHN -->|"토큰 검증"| TS
+  AUTHN -->|"sid 세션 확인"| SR
 ```
 
-- 실선은 기준 문서(구조 원칙 2.2절, 6.2절, PR-11, PR-14)에 근거가 있는 의존, 점선은 위치가 정해지지 않아 이 문서가 제안하는 의존이다. 모듈 간 의존은 서비스에서 다른 모듈의 저장소로만 향하고, routes와 rules는 다른 모듈을 import하지 않는다(PR-14).
+- 모든 화살표는 2026-12-18 현재 코드의 import와 일치한다(서비스→다른 모듈 저장소, 미들웨어→auth 모듈). 이전 판(v0.4)에서 점선으로 제안했던 의존(A-02, A-04)은 구현이 같은 방식으로 확정했다. 서비스가 다른 모듈의 서비스를 부르는 경우, 저장소가 다른 모듈을 부르는 경우, routes나 rules가 다른 모듈을 import하는 경우는 없다(PR-14). `schedule.rules`와 `status.rules`가 같은 모듈의 `recurrence.rules`를 import하는 것은 모듈 안 의존이라 그림에 그리지 않았다.
+- 공유 범위 교집합 함수(`narrowToVisible`, `selectVisibleCategoryIds`)는 `schedule.rules`에 있어 `share.rules`와 무관하다(PR-11, PR-14).
 
 ## 3. 프론트엔드 구조
 
 ```mermaid
 flowchart TB
-  MAIN["main.jsx"] --> APP["App.jsx<br/>라우팅, 비로그인 시 WF-01 이동,<br/>내비게이션, 로그인 사용자 정보 (유일한 전역 상태)"]
+  MAIN["main.jsx"] --> APP["App.jsx<br/>라우트 정의: /login, /calendar, /list,<br/>/schedules/new, /schedules/:scheduleId,<br/>/categories, /share/*"]
+  APP --> SHELL["AppShell.jsx<br/>로그인 후 공통 틀 (NavBar + Outlet)<br/>App은 AuthProvider로 전체를 감싸고 RequireAuth로 가드"]
   subgraph FEAT ["features (서로 import 금지)"]
-    FA["auth<br/>LoginPage WF-01"]
-    FS["schedules<br/>list WF-02, calendar WF-03, form WF-04,<br/>RecurrenceConfirmDialog WF-09,<br/>OwnerCategoryFilter, ScheduleChip"]
+    FA["auth<br/>AuthContext (로그인 사용자, 유일한 전역 상태),<br/>RequireAuth (인증 가드), LoginPage WF-01"]
+    FS["schedules<br/>list WF-02, calendar WF-03 (월·주·일, MiniCalendar, 드래그),<br/>form WF-04, RecurrenceConfirmDialog WF-09,<br/>filter: OwnerCategoryFilter WF 3.2, ScheduleChip WF 3.3"]
     FC["categories<br/>CategoryPage WF-05,<br/>CategoryDeleteDialog WF-10"]
-    FSH["shares<br/>SharePage, SentRequestsTab WF-06,<br/>ReceivedRequestsTab WF-07, ShareManageTab WF-08"]
+    FSH["shares<br/>SharePage, SentRequestsTab WF-06,<br/>ReceivedRequestsTab WF-07, SharedManageTab WF-08"]
   end
   subgraph SHARED ["공용 (도메인 무관)"]
-    COMP["components<br/>버튼, 대화상자, 하단 시트, 내비게이션 바"]
-    UTIL["utils, hooks<br/>날짜 표시 형식, 화면 너비"]
+    COMP["components<br/>Dialog, BottomSheet, NavBar, ThemeToggle"]
+    UTIL["utils<br/>date, calendarLayout, logger, theme<br/>(hooks/는 비어 있음, 훅은 각 기능 폴더 안)"]
   end
   subgraph APIL ["api (React import 금지)"]
-    AMOD["auth.js, categories.js,<br/>schedules.js, shares.js"]
-    CLIENT["client.js<br/>Authorization 헤더 첨부, 쿠키 미사용,<br/>오류 형식 변환, 401 시 갱신 1회"]
+    AMOD["auth.js, categories.js, schedules.js,<br/>shares.js, visibleCategories.js"]
+    CLIENT["client.js (+ config.js)<br/>Authorization 헤더 첨부, 쿠키 미사용,<br/>오류 형식 변환, 401 시 갱신 1회,<br/>탭 사이 갱신 직렬화(Web Locks)"]
   end
   BACKEND[("백엔드 API<br/>VITE_API_BASE_URL")]
-  APP --> FA & FS & FC & FSH
-  APP --> COMP
+  APP --> FA & SHELL
+  SHELL --> FS & FC & FSH
+  SHELL --> COMP
   FA & FS & FC & FSH --> COMP
   FA & FS & FC & FSH --> UTIL
+  COMP --> UTIL
   FA & FS & FC & FSH --> AMOD
   AMOD --> CLIENT
+  AMOD --> UTIL
   CLIENT -->|"HTTP"| BACKEND
-  CLIENT -.->|"갱신 실패 알림 (방식은 제안)"| APP
+  CLIENT -.->|"setAuthFailureHandler 콜백: 갱신 실패 알림"| FA
 ```
 
-- 의존은 앱 셸, features, (components, api, utils, hooks) 한 방향이다(PR-15). components는 api와 features를, utils와 hooks는 api를 import하지 않는다.
-- 회차, 상태, 필터·정렬은 서버 결과를 그대로 쓴다(PR-12). 프론트엔드는 VR-09, VR-11, VR-12, 확인 대화상자(WF-09, WF-10), Q-14만 담당한다(PR-16).
-- 갱신 실패 시 WF-01 이동(FR-01의 7번)을 api 계층이 App에 알리는 방식은 정해지지 않았다. App이 시작할 때 client에 콜백을 등록하는 방식을 **(제안)** 한다.
+- 의존은 앱 셸, features, (components, api, utils, hooks) 한 방향이다(PR-15). components는 api와 features를 import하지 않고(utils는 가능), utils는 api를 import하지 않는다. api는 React를 import하지 않으며 utils(`logger`)만 쓴다. `AppShell`은 로그인 사용자 정보(`features/auth`)를 아는 조립 계층이라 `components/` 밖에 있다.
+- 회차, 상태, 필터·정렬은 서버 결과를 그대로 쓴다(PR-12). 프론트엔드는 VR-09, VR-11, VR-12, 확인 대화상자(WF-09, WF-10), Q-14와 화면 배치 계산(`utils/calendarLayout`)만 담당한다(PR-16).
+- 갱신 실패 시 WF-01 이동(FR-01의 7번)은 `AuthContext`가 시작할 때 `api/client`에 `setAuthFailureHandler` 콜백을 등록하는 방식으로 구현되었다(A-03의 제안과 같음).
+- 알려진 차이: `ScheduleFormPage`가 카테고리 목록을 `api/categories.js` 대신 `api/client`의 `request('GET', '/categories')`로 직접 부른다. 계층 방향은 지키지만 api 함수를 쓰는 규칙(PR-15)과는 맞지 않아 후속 정리 대상이다.
 
 ## 4. 데이터 모델 개념도
 
@@ -188,11 +214,12 @@ erDiagram
   "공유 요청" ||--o| "공유" : "승인 시 생성"
   "공유" }o--|{ "카테고리" : "공유 대상"
   "사용자" ||--o{ "인증 세션" : "로그인마다 생성"
+  "일정" ||--o{ "회차 완료 기록" : "반복 일정의 회차별 완료"
 ```
 
 - 사용자, 카테고리, 일정, 공유 요청, 공유와 그 관계는 도메인 정의서 3절 그대로다.
 - **인증 세션**은 로그인 한 번(기기 하나)에 하나다. 리프레시 토큰은 해시로만 보관하고, 액세스 토큰의 `sid`가 세션을 가리키며, 로그아웃과 재사용 탐지 때 폐기된다(NFR-06, PR-36, FR-01의 5번, 8번, 9번). 교체된 토큰 해시의 보관 방식은 DB 설계 문서에서 정한다(PR-34).
-- 회차는 저장된 엔티티가 아니다(BR-09). 회차별 완료 기록(Q-02, PR-17의 `occurrenceCompletion`)은 도메인 정의서 3절이 일정의 속성으로 다루므로 따로 그리지 않았다.
+- 회차는 저장된 엔티티가 아니다(BR-09). 회차별 완료 기록(Q-02, PR-17의 `occurrenceCompletion`)은 `docs/7-erd.md`와 마이그레이션에서 `occurrence_completions` 테이블이므로 개념도에 함께 그렸다(도메인 정의서 3절은 일정의 속성으로 다룬다). 인증 세션의 리프레시 토큰 이력은 `refresh_tokens` 테이블이다. 테이블·컬럼 정의는 7-erd.md를 따른다.
 
 ## 5. 시퀀스 다이어그램
 
@@ -223,6 +250,7 @@ sequenceDiagram
     C->>C: 액세스 토큰은 메모리, 리프레시 토큰은 localStorage
   end
   Note over C,A: 새로고침이나 재방문으로 메모리에 액세스 토큰이 없으면 아래 갱신 흐름으로 로그인을 유지한다 (FR-01의 10번)
+  Note over C,A: 같은 브라우저의 여러 탭은 Web Locks로 갱신을 한 번에 하나씩 하고, 잠금을 얻은 뒤 최신 리프레시 토큰을 읽는다 (재사용 오탐 방지, PR-36)
   P->>C: 업무 요청
   C->>MW: 요청 + 액세스 토큰
   MW-->>C: 401 (액세스 토큰 만료)
@@ -579,8 +607,8 @@ sequenceDiagram
   participant RU as rules
   participant RP as repository
   participant EH as error-handler
-  C->>RL: 요청
-  RL->>CO: 전달 (요청 id 부여)
+  C->>RL: 요청 (app.js가 먼저 nosniff 헤더를 붙임, 이후 JSON 본문은 100kb 상한, 본문 오류는 400)
+  RL->>CO: 전달 (요청 id 부여, X-Request-Id 응답 헤더)
   alt Origin 헤더가 있고 허용 목록에 없음
     CO->>EH: 허용되지 않은 출처
     EH-->>C: 403, CORS 허용 헤더 없음 (SC-17의 11번)
@@ -664,6 +692,7 @@ stateDiagram-v2
 | 1.2 개발 환경과 환경 변수 | PRD NFR-06, P-02. 구조 원칙 PR-28(기본값 표), PR-29, PR-36, PR-37, 6.3절 |
 | 2.1 레이어와 의존 방향 | 구조 원칙 2.1절, PR-08~PR-10, PR-13, PR-26, PR-31, PR-32, 6.2절 |
 | 2.2 모듈 간 의존 | 구조 원칙 2.2절, PR-11, PR-14, PR-35, PR-36, 6.2절, 6.4절. 도메인 BR-03, BR-11, Q-08, Q-10, Q-12 |
+| 2.3 라우터 조립과 인증 적용 | 구조 원칙 PR-10, PR-35, 6.2절. `backend/src/app.js`, `backend/swagger.yaml` |
 | 3 프론트엔드 구조 | 구조 원칙 2.3절, PR-12, PR-15, PR-16, PR-36, 6.3절, 6.4절. 와이어프레임 WF-01~WF-10 |
 | 4 데이터 모델 개념도 | 도메인 정의서 3절, BR-09, Q-02. PRD NFR-06. 구조 원칙 PR-17, PR-34, PR-36 |
 | 5.1 로그인과 갱신 | PRD FR-01. 시나리오 SC-02. 와이어프레임 WF-01. 구조 원칙 PR-30, PR-36 |
@@ -681,6 +710,7 @@ stateDiagram-v2
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 0.5 | 2026-12-18 | 구현 반영(코드가 진실): 1.2절 개발 환경에 테스트 러너·Swagger UI·환경 변수(`JWT_SECRET`, DB URL, `NODE_ENV`) 추가, 2.1절 rules 의존 오류 수정(rules는 common도 import하지 않음)과 미들웨어 순서 확정, 2.2절 점선 의존을 실제 import에 맞춰 실선으로 확정, 2.3절 라우터 조립 표 추가, 3절 프론트엔드 구조를 `AppShell`, `AuthContext`, 실제 api·components·utils 구성으로 교체하고 `ScheduleFormPage`의 api 직접 호출 차이를 기록, 4절에 회차 완료 기록 반영, 5.1·5.9절에 Web Locks, 응답 헤더 반영. 구조 원칙 v0.13 기준 |
 | 0.4 | 2026-12-17 | 구현 반영: 헬스 체크가 DB와 외부 API를 항목별로 확인하고 지연 시간을 돌려주도록 PR-35 갱신(구조 원칙 v0.12). 나머지 구조는 그대로 |
 | 0.3 | 2026-12-16 | P-03 기록 반영(배포 대상 Vercel, Docker 미사용): 다이어그램은 호스팅 미정 표기를 유지한다. PRD v0.13 기준 |
 | 0.2 | 2026-12-16 | A-01 해소(Q-15): 갱신과 로그아웃을 인증 제외로 확정, 기준 문서 버전 갱신 |
@@ -697,3 +727,5 @@ stateDiagram-v2
 | A-05 | 구조 원칙 2.1절의 의존 그림에 cors, request-logger(6.2절)의 위치와 미들웨어 실행 순서가 없다 | 2.1절, 5.9절 순서 (제안) |
 | A-06 | 도메인 정의서 6절의 "요청 거절 (가정)"이 Q-05 확정 뒤에도 남아 있다. 회차별 완료 기록(Q-02)은 3절 엔티티에 없다 | 6절, 4절 주석 |
 | A-07 | 로그인 실패, 없는 이메일, 이미 공유받는 상대에게 요청, 공유 중인 카테고리 삭제, 제3자 요청의 HTTP 상태가 PR-32에 명시되지 않았다 | 상태 코드 없이 "거부" |
+
+**구현 확인(2026-12-18)**: A-02(authenticate가 auth 모듈의 `token.service`, `session.repository`를 호출), A-03(`setAuthFailureHandler` 콜백), A-04(서비스가 다른 모듈의 저장소를 호출), A-05(app.js의 미들웨어 순서)는 이 문서가 제안한 방식 그대로 구현되어 있다. 구조 원칙 v0.13의 2.1절과 PR-14에 반영했다. A-06, A-07은 이 문서가 다루는 범위가 아니며 도메인 정의서·구조 원칙의 결정을 따른다. A-01은 Q-15로 해소되었다.
