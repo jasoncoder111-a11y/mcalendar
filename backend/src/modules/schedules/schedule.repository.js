@@ -36,11 +36,13 @@ export async function deleteSchedule(db, scheduleId, ownerId) { // 소유자 조
   return rowCount > 0;
 }
 
-// 완료 여부(is_completed)는 이 경로로 바꾸지 않는다 (BE-14)
+// 완료 여부(is_completed)는 이 경로로 바꾸지 않는다 (BE-14). 단 반복 일정이 되면 일정 전체의 완료 표시는 둘 수 없으므로(ck_schedules_completed_non_recurring)
+// 해제한다. 반복으로 바꾸면 회차 완료 기록도 모두 지워지는 Q-16과 같은 취지다
 export async function updateSchedule(db, scheduleId, s, ownerId) {
   await db.query(
     `UPDATE schedules SET category_id = $2, title = $3, start_date = $4, end_date = $5, start_time = $6,
-            end_time = $7, recurrence = $8, recurrence_end_date = $9, updated_at = now()
+            end_time = $7, recurrence = $8, recurrence_end_date = $9, updated_at = now(),
+            is_completed = CASE WHEN $8 <> 'none' THEN false ELSE is_completed END
       WHERE id = $1 AND owner_id = $10`,
     [scheduleId, s.categoryId, s.title, s.startDate, s.endDate, s.startTime, s.endTime, s.recurrence, s.recurrenceEndDate, ownerId],
   );

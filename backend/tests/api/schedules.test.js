@@ -337,3 +337,17 @@ test('보안 점검 #1 범위 밖 일자(1900-01-01 이전, 2100-12-31 이후)�
     assert.equal(r.status, 400, startDate);
   }
 });
+
+test('Q-16 완료한 비반복 일정을 반복 일정으로 바꾸면 500이 아니라 완료가 해제된 채 수정된다', async () => {
+  const a = await user('conv@example.com');
+  const created = await post(a, { title: '변환', startDate: '2026-12-10', endDate: '2026-12-10' });
+  assert.equal(created.status, 201);
+  const id = created.body.id;
+  assert.equal((await app.request('PUT', `/api/v1/schedules/${id}/completion`, { token: a.token })).status, 200);
+  const r = await app.request('PUT', `/api/v1/schedules/${id}`, { token: a.token, body: {
+    title: '변환', startDate: '2026-12-10', endDate: '2026-12-10', startTime: null, endTime: null,
+    categoryId: created.body.category.id, recurrence: 'weekly', recurrenceEndDate: null } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.recurrence, 'weekly');
+  assert.equal(r.body.isCompleted, false);
+});
