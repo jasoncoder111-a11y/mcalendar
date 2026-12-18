@@ -11,6 +11,12 @@ dist/
 build/
 coverage/
 
+# test artifact
+test/mobile
+test/desktop
+test/e2e
+.playwright-mcp/
+
 # 로그
 logs/
 *.log
